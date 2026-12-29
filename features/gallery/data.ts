@@ -48,6 +48,11 @@ export type Specimen = {
       | 'pairing-technical'
       | 'tabular'
       | 'hanging';
+    engine?: 'wave' | 'squeeze' | 'tower' | 'cutup' | 'radial' | 'mirror' | 'chaos' | 'knockout';
+    direction?: 'straight' | 'angled' | 'cascade' | 'vertical' | 'radial' | 'mirror' | 'free';
+    angle?: number;
+    side?: 'en' | 'ar';
+    radialMode?: 'ring' | 'spiral' | 'arc';
     kicker: string;
     headline: string;
     subline?: string;
@@ -333,6 +338,66 @@ export const SPECIMENS: readonly Specimen[] = [
       body: 'Use true em-dashes (—) for breaks and en-dashes (–) for numeric ranges.',
       meta: 'Hanging punctuation · 400',
     },
+  },
+  {
+    id: 'baseline-wave', number: '13', title: 'Wave Line', concept: 'grid', level: 'Intermediate', fontId: 'Space Grotesk', weight: 700,
+    creditName: 'Space Grotesk · Google Fonts', creditUrl: catalogUrl('Space Grotesk'),
+    why: 'The Baseline Wave engine carries each glyph along a measured sine path, keeping the phrase readable while its rhythm bends.',
+    surface: 'paper', span: '6', composition: { kind: 'baseline', engine: 'wave', direction: 'free', kicker: 'ENGINE 01 · BASELINE WAVE', headline: 'A line in motion', meta: 'Amplitude 32 · Wavelength 180' },
+  },
+  {
+    id: 'optical-squeeze', number: '14', title: 'Measure Squeeze', concept: 'kerning', level: 'Expert', fontId: 'Inter', weight: 700,
+    creditName: 'Inter · Google Fonts', creditUrl: catalogUrl('Inter'),
+    why: 'The Optical Squeeze engine adjusts tracking to meet a fixed measure, so the phrase fills its frame without changing size.',
+    surface: 'ink', span: '6', composition: { kind: 'caps-track', engine: 'squeeze', direction: 'straight', kicker: 'ENGINE 02 · FIXED MEASURE', headline: 'FILL THE FRAME', meta: 'Optical tracking · 420 px' },
+  },
+  {
+    id: 'word-tower', number: '15', title: 'Word Tower', concept: 'hierarchy', level: 'Intermediate', fontId: 'DM Serif Display', weight: 400,
+    creditName: 'DM Serif Display · Google Fonts', creditUrl: catalogUrl('DM Serif Display'),
+    why: 'The Word Tower engine gives each word its own line and optical scale, turning sentence length into a vertical hierarchy.',
+    surface: 'paper', span: '5', composition: { kind: 'cascade', engine: 'tower', direction: 'vertical', kicker: 'ENGINE 03 · OPTICAL TOWER', headline: 'Small words\nmake\na tall\nidea', meta: 'Auto-leading · Per-line scale' },
+  },
+  {
+    id: 'cutup-grid', number: '16', title: 'Cut-up Grid', concept: 'grid', level: 'Expert', fontId: 'Space Mono', weight: 700,
+    creditName: 'Space Mono · Google Fonts', creditUrl: catalogUrl('Space Mono'),
+    why: 'The Cut-up engine rotates alternate lines and offsets them by half a cell, making the reflow itself carry the beat.',
+    surface: 'ink', span: '7', composition: { kind: 'columns', engine: 'cutup', direction: 'cascade', kicker: 'ENGINE 04 · HALF-DROP', headline: 'CUT / TURN / SET', meta: 'Alternate lines · 90° turn' },
+  },
+  {
+    id: 'ring-specimen', number: '17', title: 'Ring Specimen', concept: 'contrast', level: 'Expert', fontId: 'Playfair Display', weight: 700,
+    creditName: 'Playfair Display · Google Fonts', creditUrl: catalogUrl('Playfair Display'),
+    why: 'The Radial engine places a complete phrase around a circular baseline, using the center as a quiet anchor.',
+    surface: 'paper', span: '6', composition: { kind: 'contrast-glyph', engine: 'radial', direction: 'radial', radialMode: 'ring', kicker: 'ENGINE 05 · RADIAL / RING', headline: '◌', subline: 'LETTERFORM / ORBIT / RETURN', meta: 'Closed baseline · 360°' },
+  },
+  {
+    id: 'mirror-line', number: '18', title: 'Mirror Line', concept: 'contrast', level: 'Expert', fontId: 'Work Sans', weight: 700,
+    creditName: 'Work Sans · Google Fonts', creditUrl: catalogUrl('Work Sans'),
+    why: 'The Mirror engine holds a shared vertical axis while reversing its second line, making symmetry and reading direction visible.',
+    surface: 'ink', span: '6', composition: { kind: 'tabular', engine: 'mirror', direction: 'mirror', kicker: 'ENGINE 06 · AXIS + REVERSAL', headline: 'FORM', subline: 'MROF\nFORM', meta: 'Vertical axis · Reversed return' },
+  },
+  {
+    id: 'chaos-seed', number: '19', title: 'Chaos Seed', concept: 'pairing', level: 'Intermediate', fontId: 'Lora', weight: 700,
+    creditName: 'Lora · Google Fonts', creditUrl: catalogUrl('Lora'),
+    why: 'The Chaos engine varies each glyph from one fixed seed, so the line feels unsettled but remains reproducible.',
+    surface: 'paper', span: '5', composition: { kind: 'baseline', engine: 'chaos', direction: 'free', kicker: 'ENGINE 07 · SEED 4821', headline: 'Order, unsettled.', meta: 'Per-letter offset · Fixed seed' },
+  },
+  {
+    id: 'knockout-negative', number: '20', title: 'Knockout', concept: 'contrast', level: 'Expert', fontId: 'Arvo', weight: 700,
+    creditName: 'Arvo · Google Fonts', creditUrl: catalogUrl('Arvo'),
+    why: 'The Knockout engine cuts type from a solid ink block, letting the word’s counters and silhouette define the negative space.',
+    surface: 'paper', span: '7', composition: { kind: 'slab-reverse', engine: 'knockout', direction: 'angled', angle: -8, kicker: 'ENGINE 08 · NEGATIVE', headline: 'CUT THROUGH', meta: 'Ink block · Knockout letters' },
+  },
+  {
+    id: 'rotated-naskh-ring', number: '21', title: 'Rotated Naskh Ring', concept: 'contrast', level: 'Expert', fontId: 'Amiri', weight: 700,
+    creditName: 'Amiri · Google Fonts', creditUrl: catalogUrl('Amiri'),
+    why: 'The Radial engine turns a Naskh phrase into a closed orbit, preserving Arabic shaping while direction becomes circular.',
+    surface: 'ink', span: '6', composition: { kind: 'contrast-glyph', engine: 'radial', direction: 'radial', radialMode: 'ring', side: 'ar', kicker: 'المحرّك 05 · حلقة نسخ', headline: 'جمال الحرف', meta: 'حلقة مغلقة · نسخ' },
+  },
+  {
+    id: 'kufi-tower', number: '22', title: 'Kufi Tower', concept: 'hierarchy', level: 'Expert', fontId: 'Reem Kufi', weight: 700,
+    creditName: 'Reem Kufi · Google Fonts', creditUrl: catalogUrl('Reem Kufi'),
+    why: 'The Word Tower engine stacks Arabic words as a tall geometric column, using compact Kufi forms to strengthen the vertical axis.',
+    surface: 'paper', span: '5', composition: { kind: 'cascade', engine: 'tower', direction: 'vertical', side: 'ar', kicker: 'المحرّك 03 · برج كوفي', headline: 'حرف\nيبني\nفضاء', meta: 'تراص بصري · خط كوفي' },
   },
 ];
 

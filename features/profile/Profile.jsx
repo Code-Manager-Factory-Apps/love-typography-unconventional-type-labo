@@ -1,12 +1,11 @@
-import { useFontFamily } from '../../shared/useFontFamily.js';
 import React, { useRef, useState } from 'react';
 import { LEVELS, isComplete, exportJSON, importJSON, removeBoard, reset, streak, useProgress } from '../../shared/storage.ts';
 import { lessons } from '../learn/lessons.ts';
+import { renderMiniSvg } from '../studio/engines.ts';
 import './profile.css';
 
 function BoardSample({ design }) {
-  const family = useFontFamily(design.font, design.weight);
-  return <span className="profile-board-sample" style={{ fontFamily: family, fontWeight: design.weight, fontSize: `clamp(20px, ${Math.min(design.size, 58)}px, 58px)`, letterSpacing: `${design.tracking}px`, lineHeight: design.leading, textAlign: design.align, textTransform: design.casing }}>{design.text || 'A specimen in progress'}</span>;
+  return <span className="profile-board-sample" aria-hidden="true" dangerouslySetInnerHTML={{ __html: renderMiniSvg(design, { width: 640, height: 320 }) }} />;
 }
 
 export default function Profile() {
@@ -83,14 +82,14 @@ export default function Profile() {
         <header className="profile-section-head"><div><p className="kicker">Saved in this browser</p><h2 id="profile-board-title">Studio board</h2></div><span>{progress.boards.length} {progress.boards.length === 1 ? 'specimen' : 'specimens'}</span></header>
         {progress.boards.length ? <div className="profile-board-grid">{progress.boards.map(({ id, design }, index) => (
           <article className="profile-board-card" key={id}>
-            <a className="profile-board-open" href={`#studio/${encodeURIComponent(id)}`} aria-label={`Open saved specimen ${index + 1} in Studio`}>
+            <a className="profile-board-open" href={`#practise/${encodeURIComponent(id)}`} aria-label={`Open saved specimen ${index + 1} in Practise`}>
               <span className="profile-board-index">Specimen / {String(index + 1).padStart(2, '0')}</span>
               <BoardSample design={design} />
               <span className="profile-board-meta">{design.font} · {design.size}px</span>
             </a>
-            <div className="profile-board-actions"><a href={`#studio/${encodeURIComponent(id)}`}>Open in Studio <span aria-hidden="true">↗</span></a><button type="button" onClick={() => handleDelete(id, design.text)}>Delete</button></div>
+            <div className="profile-board-actions"><a href={`#practise/${encodeURIComponent(id)}`}>Open in Practise <span aria-hidden="true">↗</span></a><button type="button" onClick={() => handleDelete(id, design.text)}>Delete</button></div>
           </article>
-        ))}</div> : <div className="profile-empty-board"><p>No saved specimens yet.</p><a href="#studio" className="btn">Make your first specimen <span aria-hidden="true">→</span></a></div>}
+        ))}</div> : <div className="profile-empty-board"><p>No saved specimens yet.</p><a href="#practise" className="btn">Make your first specimen <span aria-hidden="true">→</span></a></div>}
       </section>
 
       <section className="profile-backup" aria-labelledby="profile-backup-title">

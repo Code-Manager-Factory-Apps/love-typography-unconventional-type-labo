@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { checkEntitlement, requestUpgrade } from '../../shared/entitlements.ts';
 import { loadFont } from '../../shared/fonts.ts';
 import { LEVELS } from '../../shared/storage.ts';
+import { useSide } from '../../shared/lang.ts';
 import { CONCEPTS, READING_RAIL, SPECIMENS } from './data.ts';
 import './gallery.css';
 
@@ -33,6 +33,40 @@ function renderSpecimenArt(item, primaryFamily, secondaryFamily) {
   const secondaryStyle = secondaryFamily
     ? { fontFamily: secondaryFamily, fontWeight: item.secondaryWeight ?? 400 }
     : undefined;
+
+  if (composition.engine) {
+    const engine = composition.engine;
+    const classes = `gallery-art gallery-art-directional gallery-engine-${engine}`;
+    const heading = composition.headline.split('\n');
+    if (engine === 'radial') {
+      return (
+        <div className={classes} style={primaryStyle} dir={composition.side === 'ar' ? 'rtl' : 'ltr'}>
+          <span className="gallery-art-kicker">{composition.kicker}</span>
+          <svg className="gallery-radial-art" viewBox="0 0 300 220" role="img" aria-label={composition.headline}>
+            <defs><path id={`orbit-${item.id}`} d="M150 110 m-75 0 a75 75 0 1 1 150 0 a75 75 0 1 1 -150 0" /></defs>
+            <circle cx="150" cy="110" r="78" fill="none" stroke="currentColor" strokeOpacity=".23" />
+            <text><textPath href={`#orbit-${item.id}`} startOffset="2%">{composition.subline || composition.headline}</textPath></text>
+            <text className="gallery-radial-center" x="150" y="119" textAnchor="middle">{composition.side === 'ar' ? composition.headline : 'TYPE'}</text>
+          </svg>
+          <p className="gallery-art-sub">{composition.meta}</p>
+        </div>
+      );
+    }
+    return (
+      <div className={classes} style={primaryStyle} dir={composition.side === 'ar' ? 'rtl' : 'ltr'}>
+        <span className="gallery-art-kicker">{composition.kicker}</span>
+        <div className="gallery-directional-stage">
+          {engine === 'tower' ? heading.map((line, index) => <span key={`${line}-${index}`}>{line}</span>) :
+            engine === 'cutup' ? heading.map((line, index) => <span key={`${line}-${index}`}>{index % 2 ? `↗ ${line}` : line}</span>) :
+              engine === 'mirror' ? <><span className="gallery-mirror-line">{composition.headline}</span><span className="gallery-mirror-line gallery-mirror-reversed">{composition.subline?.split('\n')[0] || composition.headline}</span></> :
+                <span className="gallery-directional-word">{composition.headline}</span>}
+          {engine === 'mirror' && <i aria-hidden="true" />}
+          {engine === 'knockout' && <span className="gallery-knockout-word">{composition.headline}</span>}
+        </div>
+        <p className="gallery-art-sub">{composition.meta}</p>
+      </div>
+    );
+  }
 
   switch (composition.kind) {
     case 'kerning-pair':
@@ -148,6 +182,7 @@ function renderSpecimenArt(item, primaryFamily, secondaryFamily) {
 }
 
 export default function Gallery() {
+  const side = useSide();
   const [levelFilter, setLevelFilter] = useState('All');
   const [conceptFilter, setConceptFilter] = useState('All');
   const [faces, setFaces] = useState(() => {
@@ -197,10 +232,9 @@ export default function Gallery() {
     };
   }, [loadPair]);
 
-  const hasAllAccess = checkEntitlement('gallery.all');
   const availableSpecimens = useMemo(
-    () => (hasAllAccess ? SPECIMENS : SPECIMENS.slice(0, 3)),
-    [hasAllAccess]
+    () => SPECIMENS,
+    []
   );
 
   const filteredSpecimens = useMemo(() => {
@@ -242,15 +276,15 @@ export default function Gallery() {
 
   return (
     <section id="gallery" aria-labelledby="gallery-title">
-      <header className="gallery-masthead">
-        <p className="kicker">GALLERY / CURATED SPECIMEN WALL</p>
+      <header className="gallery-masthead" dir={side === 'ar' ? 'rtl' : 'ltr'}>
+        <p className="kicker">{side === 'ar' ? 'أبحاث / جدار نماذج مطبعية' : 'RESEARCH / DIRECTIONAL SPECIMEN WALL'}</p>
         <h1 id="gallery-title">
-          Type in use,
+          {side === 'ar' ? 'اتجاهات الحرف،' : 'Type in motion,'}
           <br />
-          closely read.
+          {side === 'ar' ? 'تُقرأ عن قرب.' : 'closely read.'}
         </h1>
         <p className="gallery-deck">
-          Twelve live specimens set in open-licensed faces. Filter by concept or level to study what each typographic decision does.
+          {side === 'ar' ? 'نماذج حيّة تستكشف المحركات الثمانية للاتجاه، مع أمثلة عربية وروابط اعتماد موثوقة.' : 'A research wall of live type specimens. Study eight directional engines, read why they work, then remix a composition in Practise.'}
         </p>
       </header>
 
@@ -374,6 +408,7 @@ export default function Gallery() {
               <article
                 key={item.id}
                 className={`gallery-print gallery-surface-${item.surface} gallery-span-${item.span}`}
+                dir={item.composition.side === 'ar' || side === 'ar' ? 'rtl' : 'ltr'}
               >
                 <div className="gallery-print-head">
                   <span className="gallery-print-num">
@@ -422,6 +457,11 @@ export default function Gallery() {
                     <span className="gallery-print-meta">{item.composition.meta}</span>
                   </div>
                   <p className="gallery-print-why">{item.why}</p>
+                  {item.composition.engine && <button type="button" className="gallery-remix-btn" onClick={() => {
+                    const design = { text: item.composition.headline.replace(/\n/g, ' '), font: item.fontId, weight: item.weight, size: 72, tracking: 0, leading: 1.15, align: 'center', casing: 'none', guides: true, side: item.composition.side || side, engine: item.composition.engine, direction: item.composition.direction || 'angled', angle: item.composition.angle || 0, offsetX: 0, offsetY: 0, radialMode: item.composition.radialMode || 'ring', presetId: item.id, edition: item.number };
+                    try { sessionStorage.setItem('typolab.remix', JSON.stringify(design)); } catch { /* Studio remains available if storage is blocked. */ }
+                    window.location.hash = '#studio';
+                  }}>{side === 'ar' ? 'أعد التشكيل في التمرين ↗' : 'Remix in Practise ↗'}</button>}
                 </div>
 
                 <footer className="gallery-print-foot">
@@ -442,18 +482,6 @@ export default function Gallery() {
               </article>
             );
           })}
-        </div>
-      )}
-
-      {!hasAllAccess && (
-        <div className="gallery-upgrade-banner">
-          <div>
-            <p className="kicker">FULL SPECIMEN ARCHIVE</p>
-            <p>Unlock all {SPECIMENS.length} live specimens and comparative studies.</p>
-          </div>
-          <button type="button" className="btn" onClick={() => requestUpgrade()}>
-            Unlock full wall
-          </button>
         </div>
       )}
 

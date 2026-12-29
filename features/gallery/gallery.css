@@ -483,6 +483,136 @@
   opacity: 0.82;
 }
 
+#gallery .gallery-art-directional {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 10rem;
+}
+
+#gallery .gallery-directional-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 7.5rem;
+  overflow: hidden;
+  text-align: center;
+}
+
+#gallery .gallery-directional-word {
+  display: inline-block;
+  max-width: 100%;
+  font-size: clamp(2rem, 7vw, 3.8rem);
+  line-height: 1;
+  letter-spacing: -0.055em;
+}
+
+#gallery .gallery-engine-wave .gallery-directional-word {
+  transform: rotate(-5deg) translateY(-0.15rem);
+  text-decoration: underline wavy var(--accent) 2px;
+  text-underline-offset: 0.26em;
+}
+
+#gallery .gallery-engine-squeeze .gallery-directional-word {
+  display: block;
+  width: 100%;
+  font-size: clamp(1.7rem, 6vw, 3rem);
+  letter-spacing: -0.105em;
+  transform: scaleX(0.94);
+}
+
+#gallery .gallery-engine-tower .gallery-directional-stage {
+  flex-direction: column;
+  align-items: flex-start;
+  min-height: 9rem;
+  padding-inline-start: 1rem;
+  text-align: start;
+}
+
+#gallery .gallery-engine-tower .gallery-directional-stage > span {
+  font-size: clamp(1.65rem, 5vw, 2.8rem);
+  line-height: 0.82;
+}
+
+#gallery .gallery-engine-tower .gallery-directional-stage > span:nth-child(2) { margin-inline-start: 0.55em; }
+#gallery .gallery-engine-tower .gallery-directional-stage > span:nth-child(3) { margin-inline-start: 0.2em; }
+
+#gallery .gallery-engine-cutup .gallery-directional-stage {
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: start;
+}
+
+#gallery .gallery-engine-cutup .gallery-directional-stage > span {
+  font-size: clamp(1.15rem, 4vw, 2rem);
+  line-height: 1.05;
+  letter-spacing: 0.03em;
+}
+
+#gallery .gallery-engine-cutup .gallery-directional-stage > span:nth-child(even) {
+  align-self: flex-end;
+  transform: rotate(-8deg);
+  color: var(--accent);
+}
+
+#gallery .gallery-engine-chaos .gallery-directional-word {
+  transform: rotate(4deg) skew(-4deg);
+  text-shadow: 0.04em -0.04em 0 var(--accent), -0.025em 0.03em 0 currentColor;
+}
+
+#gallery .gallery-engine-knockout .gallery-directional-stage {
+  min-height: 6rem;
+  padding: 1rem;
+  background: var(--ink);
+  transform: rotate(-5deg);
+}
+
+#gallery .gallery-engine-knockout .gallery-knockout-word {
+  color: var(--paper);
+  font-size: clamp(1.65rem, 6vw, 3.2rem);
+  font-weight: 900;
+  letter-spacing: -0.06em;
+  mix-blend-mode: screen;
+}
+
+#gallery .gallery-surface-ink.gallery-engine-knockout .gallery-directional-stage { background: var(--accent); }
+#gallery .gallery-engine-knockout .gallery-directional-word { display: none; }
+
+#gallery .gallery-engine-mirror .gallery-directional-stage {
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+#gallery .gallery-mirror-line {
+  font-size: clamp(2rem, 7vw, 3.3rem);
+  line-height: 0.92;
+}
+
+#gallery .gallery-mirror-reversed { transform: scaleX(-1); opacity: 0.65; }
+#gallery .gallery-engine-mirror .gallery-directional-stage i { position: absolute; inset-block: 0; inset-inline-start: 50%; border-inline-start: 1px solid var(--accent); }
+
+#gallery .gallery-radial-art { width: min(100%, 18rem); height: 12rem; overflow: visible; align-self: center; }
+#gallery .gallery-radial-art text { fill: currentColor; font-size: 15px; letter-spacing: 2px; }
+#gallery .gallery-radial-art .gallery-radial-center { font-size: 18px; letter-spacing: 0; }
+#gallery .gallery-engine-radial .gallery-art-sub { text-align: center; }
+
+#gallery .gallery-remix-btn {
+  align-self: flex-start;
+  margin-top: 0.25rem;
+  padding: 0.5rem 0;
+  border: 0;
+  border-bottom: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+#gallery .gallery-remix-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
 @media (min-width: 900px) {
   #gallery .gallery-filter-row {
     flex-direction: row;
@@ -512,4 +642,11 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 1.5rem;
   }
+}
+
+@media (max-width: 420px) {
+  #gallery .gallery-print { padding: 0.9rem; }
+  #gallery .gallery-specimen-stage { min-height: 10rem; }
+  #gallery .gallery-print-title-row { align-items: flex-start; flex-direction: column; }
+  #gallery .gallery-directional-stage { min-height: 6rem; }
 }

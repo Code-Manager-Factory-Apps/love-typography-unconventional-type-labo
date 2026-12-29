@@ -1,7 +1,27 @@
 import { useSyncExternalStore } from 'react';
+import { isArabicText, type Side } from './lang';
 
 export type Level = 'Beginner' | 'Intermediate' | 'Expert';
 export const LEVELS: readonly Level[] = ['Beginner', 'Intermediate', 'Expert'];
+
+export type DirectionMode = 'straight' | 'angled' | 'cascade' | 'vertical' | 'radial' | 'mirror' | 'free';
+export type EngineId = 'direction' | 'wave' | 'squeeze' | 'tower' | 'cutup' | 'radial' | 'mirror' | 'chaos' | 'knockout';
+export type RadialMode = 'ring' | 'spiral' | 'arc';
+
+export const DIRECTION_MODES: readonly DirectionMode[] = [
+  'straight', 'angled', 'cascade', 'vertical', 'radial', 'mirror', 'free',
+];
+
+export const ENGINE_IDS: readonly Exclude<EngineId, 'direction'>[] = [
+  'wave', 'squeeze', 'tower', 'cutup', 'radial', 'mirror', 'chaos', 'knockout',
+];
+
+const ALL_ENGINE_IDS = new Set<string>(['direction', ...ENGINE_IDS]);
+const DIRECTION_MODE_SET = new Set<string>(DIRECTION_MODES);
+const RADIAL_MODE_SET = new Set<string>(['ring', 'spiral', 'arc']);
+const MIRROR_AXIS_SET = new Set<string>(['vertical', 'horizontal']);
+const KNOCKOUT_STYLE_SET = new Set<string>(['ink', 'accent']);
+const SIDE_SET = new Set<string>(['en', 'ar']);
 
 export type Design = {
   text: string;
@@ -13,7 +33,36 @@ export type Design = {
   align: 'left' | 'center' | 'right';
   casing: 'none' | 'uppercase' | 'lowercase';
   guides: boolean;
+  side?: Side;
+  engine?: EngineId;
+  direction?: DirectionMode;
+  dialAngle?: number;
+  angle?: number;
+  offsetX?: number;
+  offsetY?: number;
+  waveAmplitude?: number;
+  waveWavelength?: number;
+  wavePhase?: number;
+  squeezeMeasure?: number;
+  towerWidth?: number;
+  cutupCols?: number;
+  cutupStep?: number;
+  radialMode?: RadialMode;
+  radialRadius?: number;
+  spiralTurns?: number;
+  arcSpan?: number;
+  mirrorAxis?: 'vertical' | 'horizontal';
+  mirrorOffset?: number;
+  mirrorReverse?: boolean;
+  chaosSeed?: number;
+  chaosIntensity?: number;
+  knockoutStyle?: 'ink' | 'accent';
+  knockoutPadding?: number;
+  presetId?: string;
+  edition?: string;
 };
+
+export type NormalizedDesign = Required<Omit<Design, 'presetId' | 'edition'>> & Pick<Design, 'presetId' | 'edition'>;
 
 export type State = {
   version: 1;
@@ -38,6 +87,7 @@ const MAX_IMPORT_BYTES = 1_048_576;
 const LESSON_IDS = new Set([
   'anatomy', 'families', 'emphasis', 'spacing', 'hierarchy', 'alignment',
   'grids', 'optical', 'micro',
+  'tilt-tension', 'measure-squeeze', 'wave-rhythm', 'radial-seal', 'mirror-balance',
 ]);
 
 export function defaultState(): State {
@@ -55,6 +105,74 @@ function isDate(value: unknown): value is string {
   return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
 
+const NUMERIC_DESIGN_BOUNDS = {
+  dialAngle: [0, 360],
+  angle: [-180, 180],
+  offsetX: [-400, 400],
+  offsetY: [-300, 300],
+  waveAmplitude: [0, 120],
+  waveWavelength: [80, 720],
+  wavePhase: [0, 360],
+  squeezeMeasure: [200, 700],
+  towerWidth: [200, 700],
+  cutupCols: [2, 6],
+  cutupStep: [16, 120],
+  radialRadius: [50, 220],
+  spiralTurns: [1, 4],
+  arcSpan: [45, 320],
+  mirrorOffset: [-160, 160],
+  chaosSeed: [0, 99999],
+  chaosIntensity: [0, 1],
+  knockoutPadding: [4, 48],
+} as const;
+
+type NumericDesignKey = keyof typeof NUMERIC_DESIGN_BOUNDS;
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+function validateOptionalNumber(
+  source: Record<string, unknown>,
+  target: Design,
+  key: NumericDesignKey,
+): void {
+  const val = source[key];
+  if (val === undefined) return;
+  const [min, max] = NUMERIC_DESIGN_BOUNDS[key];
+  if (typeof val !== 'number' || !Number.isFinite(val) || val < min || val > max) {
+    throw new TypeError(`Invalid ${key} setting.`);
+  }
+  (target as Record<string, unknown>)[key] = val;
+}
+
+function validateOptionalEnum<T extends string>(
+  source: Record<string, unknown>,
+  target: Design,
+  key: keyof Design,
+  allowed: Set<string>,
+): void {
+  const val = source[key];
+  if (val === undefined) return;
+  if (typeof val !== 'string' || !allowed.has(val)) {
+    throw new TypeError(`Invalid ${String(key)} setting.`);
+  }
+  (target as Record<string, unknown>)[key] = val as T;
+}
+
+function validateOptionalString(
+  source: Record<string, unknown>,
+  target: Design,
+  key: 'presetId' | 'edition',
+): void {
+  const val = source[key];
+  if (val === undefined) return;
+  if (typeof val !== 'string' || val.length > 100) {
+    throw new TypeError(`Invalid ${key} setting.`);
+  }
+  target[key] = val;
+}
+
 function validateDesign(value: unknown): Design {
   if (!isRecord(value)) throw new TypeError('Invalid board design.');
   const { text, font, weight, size, tracking, leading, align, casing, guides } = value;
@@ -69,7 +187,76 @@ function validateDesign(value: unknown): Design {
   if (align !== 'left' && align !== 'center' && align !== 'right') throw new TypeError('Invalid alignment.');
   if (casing !== 'none' && casing !== 'uppercase' && casing !== 'lowercase') throw new TypeError('Invalid casing.');
   if (typeof guides !== 'boolean') throw new TypeError('Invalid guide setting.');
-  return { text, font, weight, size, tracking, leading, align, casing, guides };
+
+  const result: Design = { text, font, weight, size, tracking, leading, align, casing, guides };
+
+  validateOptionalEnum<Side>(value, result, 'side', SIDE_SET);
+  validateOptionalEnum<EngineId>(value, result, 'engine', ALL_ENGINE_IDS);
+  validateOptionalEnum<DirectionMode>(value, result, 'direction', DIRECTION_MODE_SET);
+  validateOptionalEnum<RadialMode>(value, result, 'radialMode', RADIAL_MODE_SET);
+  validateOptionalEnum<'vertical' | 'horizontal'>(value, result, 'mirrorAxis', MIRROR_AXIS_SET);
+  validateOptionalEnum<'ink' | 'accent'>(value, result, 'knockoutStyle', KNOCKOUT_STYLE_SET);
+
+  for (const key of Object.keys(NUMERIC_DESIGN_BOUNDS) as NumericDesignKey[]) {
+    validateOptionalNumber(value, result, key);
+  }
+
+  if (value.mirrorReverse !== undefined) {
+    if (typeof value.mirrorReverse !== 'boolean') throw new TypeError('Invalid mirrorReverse setting.');
+    result.mirrorReverse = value.mirrorReverse;
+  }
+
+  validateOptionalString(value, result, 'presetId');
+  validateOptionalString(value, result, 'edition');
+
+  return result;
+}
+
+export function normalizeDesign(d: Design): NormalizedDesign {
+  const num = (key: NumericDesignKey, fallback: number): number => {
+    const [min, max] = NUMERIC_DESIGN_BOUNDS[key];
+    const raw = d[key];
+    return typeof raw === 'number' && Number.isFinite(raw) ? clamp(raw, min, max) : fallback;
+  };
+  const side: Side = d.side ?? (isArabicText(d.text) ? 'ar' : 'en');
+  return {
+    text: d.text,
+    font: d.font,
+    weight: clamp(d.weight, 100, 900),
+    size: clamp(d.size, 12, 180),
+    tracking: clamp(d.tracking, -4, 24),
+    leading: clamp(d.leading, 0.8, 2),
+    align: d.align,
+    casing: d.casing,
+    guides: d.guides,
+    side,
+    engine: d.engine ?? 'direction',
+    direction: d.direction ?? 'straight',
+    dialAngle: num('dialAngle', 0),
+    angle: num('angle', 0),
+    offsetX: num('offsetX', 0),
+    offsetY: num('offsetY', 0),
+    waveAmplitude: num('waveAmplitude', 36),
+    waveWavelength: num('waveWavelength', 280),
+    wavePhase: num('wavePhase', 0),
+    squeezeMeasure: num('squeezeMeasure', 520),
+    towerWidth: num('towerWidth', 520),
+    cutupCols: num('cutupCols', 3),
+    cutupStep: num('cutupStep', 48),
+    radialMode: d.radialMode ?? 'ring',
+    radialRadius: num('radialRadius', 140),
+    spiralTurns: num('spiralTurns', 2),
+    arcSpan: num('arcSpan', 180),
+    mirrorAxis: d.mirrorAxis ?? 'vertical',
+    mirrorOffset: num('mirrorOffset', 0),
+    mirrorReverse: d.mirrorReverse ?? true,
+    chaosSeed: num('chaosSeed', 42),
+    chaosIntensity: num('chaosIntensity', 0.6),
+    knockoutStyle: d.knockoutStyle ?? 'ink',
+    knockoutPadding: num('knockoutPadding', 18),
+    ...(d.presetId !== undefined ? { presetId: d.presetId } : {}),
+    ...(d.edition !== undefined ? { edition: d.edition } : {}),
+  };
 }
 
 function validateState(value: unknown): State {

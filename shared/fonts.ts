@@ -1,9 +1,14 @@
+import type { Side } from './lang';
+
+export type FontScript = 'latin' | 'arabic';
+
 export type FontEntry = {
   id: string;
   name: string;
   weights: number[];
   url: string;
   licenseUrl: string;
+  script?: FontScript;
 };
 
 export type LoadedFont = {
@@ -103,8 +108,63 @@ export const fonts: FontEntry[] = [
     weights: [400, 700],
     url: 'https://fonts.google.com/specimen/Space+Mono',
     licenseUrl: OFL_URL,
+    script: 'latin',
+  },
+  // Arabic (OFL)
+  {
+    id: 'Amiri',
+    name: 'Amiri',
+    weights: [400, 700],
+    url: 'https://fonts.google.com/specimen/Amiri',
+    licenseUrl: OFL_URL,
+    script: 'arabic',
+  },
+  {
+    id: 'Reem Kufi',
+    name: 'Reem Kufi',
+    weights: [400, 600, 700],
+    url: 'https://fonts.google.com/specimen/Reem+Kufi',
+    licenseUrl: OFL_URL,
+    script: 'arabic',
+  },
+  {
+    id: 'Cairo',
+    name: 'Cairo',
+    weights: [400, 600, 700, 900],
+    url: 'https://fonts.google.com/specimen/Cairo',
+    licenseUrl: OFL_URL,
+    script: 'arabic',
+  },
+  {
+    id: 'Tajawal',
+    name: 'Tajawal',
+    weights: [400, 500, 700],
+    url: 'https://fonts.google.com/specimen/Tajawal',
+    licenseUrl: OFL_URL,
+    script: 'arabic',
+  },
+  {
+    id: 'Noto Naskh Arabic',
+    name: 'Noto Naskh Arabic',
+    weights: [400, 600, 700],
+    url: 'https://fonts.google.com/specimen/Noto+Naskh+Arabic',
+    licenseUrl: OFL_URL,
+    script: 'arabic',
+  },
+  {
+    id: 'Aref Ruqaa',
+    name: 'Aref Ruqaa',
+    weights: [400, 700],
+    url: 'https://fonts.google.com/specimen/Aref+Ruqaa',
+    licenseUrl: OFL_URL,
+    script: 'arabic',
   },
 ];
+
+export function fontsForScript(side: Side): FontEntry[] {
+  const target: FontScript = side === 'ar' ? 'arabic' : 'latin';
+  return fonts.filter((f) => (f.script ?? 'latin') === target || f.id.startsWith('local-'));
+}
 
 const fontCache = new Map<string, Promise<LoadedFont>>();
 let aliasCounter = 0;
@@ -140,13 +200,14 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
   return btoa(binary);
 }
 
-function extractLatinWoff2Url(cssText: string): string {
-  const latinBlock = /\/\*\s*latin\s*\*\/\s*@font-face\s*\{([^}]*)\}/i.exec(cssText);
-  const blockBody = latinBlock ? latinBlock[1] : cssText;
+function extractWoff2Url(cssText: string, script: FontScript = 'latin'): string {
+  const blockRe = new RegExp(`/\\*\\s*${script}\\s*\\*/\\s*@font-face\\s*\\{([^}]*)\\}`, 'i');
+  const scriptBlock = blockRe.exec(cssText);
+  const blockBody = scriptBlock ? scriptBlock[1] : cssText;
   const srcMatch = /src:\s*url\((['"]?)([^)'"]+\.woff2[^)'"]*)\1\)/i.exec(blockBody)
     || /src:\s*url\((['"]?)([^)'"]+)\1\)/i.exec(blockBody);
   if (!srcMatch?.[2]) {
-    throw new Error('Could not locate a Latin WOFF2 font URL in Google Fonts stylesheet.');
+    throw new Error(`Could not locate a ${script} WOFF2 font URL in Google Fonts stylesheet.`);
   }
   return srcMatch[2];
 }
@@ -196,7 +257,7 @@ export function loadFont(id: string, weight: number): Promise<LoadedFont> {
       throw new Error(`Failed to fetch stylesheet for "${id}" (${cssRes.status}).`);
     }
     const cssText = await cssRes.text();
-    const woff2Url = extractLatinWoff2Url(cssText);
+    const woff2Url = extractWoff2Url(cssText, entry.script ?? 'latin');
 
     const fontRes = await fetch(woff2Url);
     if (!fontRes.ok) {

@@ -5,11 +5,15 @@ import Learn from '../features/learn/Learn.jsx';
 import { lessons } from '../features/learn/lessons.ts';
 import Profile from '../features/profile/Profile.jsx';
 import Studio from '../features/studio/Studio.jsx';
-import { paint } from '../features/studio/render.ts';
+import DirectionDial from '../features/studio/DirectionDial.jsx';
+import { buildSvgString, paint } from '../features/studio/render.ts';
+import { computeEngineLayout, renderMiniSvg } from '../features/studio/engines.ts';
+import { DIRECTION_DRILLS, scoreDirectionDrill } from '../features/learn/drills.ts';
 import { loadFont } from './fonts';
+import { segmentArabicRuns } from './lang.ts';
 import * as entitlements from './entitlements';
 import { chooseLevel } from './levels';
-import { exportJSON, isComplete, reset, saveBoard } from './storage';
+import { ENGINE_IDS, exportJSON, isComplete, reset, saveBoard } from './storage';
 
 vi.mock('./fonts', async (original) => ({ ...await original(), loadFont: vi.fn() }));
 
@@ -61,16 +65,48 @@ it('requires both scores for completion', () => {
   expect([{ drill: 0, quiz: 100 }, { drill: 50, quiz: 0 }, { drill: 50, quiz: 50 }].filter(isComplete)).toHaveLength(1);
 });
 
-it('uses the loaded family in saved previews and glyphs and caps insertion', async () => {
+it('renders engine-accurate saved previews and glyphs and caps insertion', async () => {
   const id = saveBoard({ ...design, text: 'x'.repeat(10000) });
   await render(<Profile />);
-  expect(find('.profile-board-sample').style.fontFamily).toBe('typolab-test');
+  expect(find('.profile-board-sample svg')).toBeTruthy();
+  expect(find('.profile-board-open').getAttribute('href')).toBe(`#practise/${encodeURIComponent(id)}`);
   await render(<Studio boardId={id} />);
   act(() => find('.studio-control-tabs button:last-child').click());
   expect(find('.studio-glyph-grid').style.fontFamily).toBe('typolab-test');
   act(() => find('.studio-glyph-grid button').click());
   expect(find('#studio-text').value.length).toBe(10000);
   expect(find('.studio-feedback').textContent).toContain('10,000');
+});
+
+it('lays out all eight engines and includes their output in SVG export', () => {
+  expect(ENGINE_IDS).toHaveLength(8);
+  for (const engine of ENGINE_IDS) {
+    const specimen = { ...design, engine, direction: 'angled', waveAmplitude: 44, squeezeMeasure: 560,
+      towerWidth: 420, cutupCols: 3, radialMode: 'spiral', spiralTurns: 2,
+      mirrorAxis: 'vertical', mirrorReverse: true, chaosSeed: 42, knockoutStyle: 'ink' };
+    const layout = computeEngineLayout(specimen);
+    expect(layout.runs.length + layout.blocks.length, engine).toBeGreaterThan(0);
+    const svg = buildSvgString(specimen, 'Test Sans', '', 700, layout);
+    expect(svg).toContain('<svg');
+    expect(svg).toMatch(/<text[^>]*>[^<]+<\/text>/);
+    expect(renderMiniSvg(specimen)).toContain('<svg');
+  }
+});
+
+it('exposes an accessible rotary direction dial', async () => {
+  await render(<DirectionDial direction="radial" dialAngle={210} side="en" onChange={vi.fn()} />);
+  expect(find('.direction-dial').getAttribute('role')).toBe('slider');
+  expect(find('.direction-dial').getAttribute('aria-label')).toBe('Direction dial');
+  expect(find('.direction-dial').dataset.direction).toBe('radial');
+  expect(find('.direction-dial').dataset.dialAngle).toBe('210');
+});
+
+it('scores direction drills continuously and segments Arabic with marks attached', () => {
+  expect(DIRECTION_DRILLS).toHaveLength(5);
+  expect(scoreDirectionDrill('tilt-tension', 18)).toMatchObject({ score: 100, passed: true });
+  expect(scoreDirectionDrill('tilt-tension', 20).score).toBe(100);
+  expect(scoreDirectionDrill('tilt-tension', 50).score).toBeLessThan(100);
+  expect(segmentArabicRuns('بَاب نور')).toEqual(['بَا', 'ب', ' ', 'نو', 'ر']);
 });
 
 it('keeps the file picker available on the glyph tab', async () => {

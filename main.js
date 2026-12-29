@@ -8,47 +8,48 @@ import Studio from './features/studio/Studio.jsx';
 import Profile from './features/profile/Profile.jsx';
 import { fonts } from './shared/fonts.ts';
 import { requestUpgrade } from './shared/entitlements.ts';
+import { setSide, UI_COPY, useSide } from './shared/lang.ts';
 
 const h = React.createElement;
 
 const ROUTES = {
-  home: { label: 'Home', title: 'TypoLab — Typography, learned by doing' },
+  home: { label: 'Home', title: 'Love Typography — Typography, learned by doing' },
   learn: { label: 'Learn', title: 'Learn — TypoLab' },
-  gallery: { label: 'Gallery', title: 'Gallery — TypoLab' },
-  studio: { label: 'Studio', title: 'Studio — TypoLab' },
+  research: { label: 'Research', title: 'Research — Love Typography' },
+  practise: { label: 'Practise', title: 'Practise — Love Typography' },
   profile: { label: 'Profile', title: 'Profile — TypoLab' },
 };
 
 const NAV_ITEMS = [
-  { key: 'home', href: '#home', label: 'Home' },
-  { key: 'learn', href: '#learn', label: 'Learn' },
-  { key: 'gallery', href: '#gallery', label: 'Gallery' },
-  { key: 'studio', href: '#studio', label: 'Studio' },
-  { key: 'profile', href: '#profile', label: 'Profile' },
+  { key: 'learn', href: '#learn', copy: 'learn' },
+  { key: 'practise', href: '#practise', copy: 'practise' },
+  { key: 'research', href: '#research', copy: 'research' },
 ];
 
 function parseHash(rawHash) {
   const cleaned = (rawHash || '').replace(/^#\/?/, '').trim();
   if (!cleaned) {
-    return { route: 'home', param: undefined };
+    return { route: 'practise', param: undefined };
   }
   const slashIndex = cleaned.indexOf('/');
   const head = (slashIndex === -1 ? cleaned : cleaned.slice(0, slashIndex)).toLowerCase();
   const tail = slashIndex === -1 ? undefined : decodeURIComponent(cleaned.slice(slashIndex + 1));
 
+  if (head === 'studio') return { route: 'practise', param: tail || undefined };
+  if (head === 'gallery') return { route: 'research', param: tail || undefined };
   if (head in ROUTES) {
     return { route: head, param: tail || undefined };
   }
-  return { route: 'home', param: undefined };
+  return { route: 'practise', param: undefined };
 }
 
 function renderRoute({ route, param }) {
   switch (route) {
     case 'learn':
       return h(Learn, { key: `learn:${param || ''}`, id: param });
-    case 'gallery':
+    case 'research':
       return h(Gallery, { key: 'gallery' });
-    case 'studio':
+    case 'practise':
       return h(Studio, { key: `studio:${param || ''}`, boardId: param });
     case 'profile':
       return h(Profile, { key: 'profile' });
@@ -60,12 +61,19 @@ function renderRoute({ route, param }) {
 
 function App() {
   const [locationState, setLocationState] = useState(() => parseHash(window.location.hash));
+  const side = useSide();
+  const copy = UI_COPY[side];
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const contentRef = useRef(null);
   const dialogRef = useRef(null);
   const returnFocusRef = useRef(null);
   const badgeRef = useRef(null);
   const isFirstRender = useRef(true);
+
+  useEffect(() => {
+    document.documentElement.lang = side;
+    document.documentElement.dataset.side = side;
+  }, [side]);
 
   useEffect(() => {
     const onHashChange = () => {
@@ -145,8 +153,8 @@ function App() {
         { className: 'wrap site-header-inner' },
         h(
           'a',
-          { className: 'brand-mark', href: '#home', 'aria-label': 'TypoLab home' },
-          'TypoLab',
+          { className: 'brand-mark', href: '#practise', 'aria-label': `${copy.brand} home` },
+          copy.brand,
           h('span', null, '.')
         ),
         h(
@@ -160,13 +168,19 @@ function App() {
                 href: item.href,
                 'aria-current': locationState.route === item.key ? 'page' : undefined,
               },
-              item.label
+              copy.nav[item.copy]
             )
           )
         ),
         h(
           'div',
           { className: 'header-actions' },
+            h('div', { className: 'side-switch', role: 'group', 'aria-label': 'Language' },
+              h('button', { type: 'button', 'aria-pressed': side === 'en', onClick: () => setSide('en') }, 'EN'),
+              h('span', { 'aria-hidden': 'true' }, '|'),
+              h('button', { type: 'button', lang: 'ar', 'aria-pressed': side === 'ar', onClick: () => setSide('ar') }, 'العربية')
+            ),
+            h('a', { className: 'profile-link', href: '#profile', 'aria-current': locationState.route === 'profile' ? 'page' : undefined }, side === 'ar' ? 'الملف' : 'Profile'),
           h(
             'button',
             {

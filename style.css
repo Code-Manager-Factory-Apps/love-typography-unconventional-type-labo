@@ -183,6 +183,41 @@ textarea {
   gap: 12px;
 }
 
+.side-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  font-size: 11px;
+}
+
+.side-switch button {
+  min-height: 36px;
+  padding: 0 3px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  opacity: .62;
+  cursor: pointer;
+}
+
+.side-switch button[aria-pressed="true"] {
+  opacity: 1;
+  font-weight: 700;
+}
+
+.profile-link {
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  text-decoration: none;
+}
+
+.profile-link[aria-current="page"] {
+  color: var(--accent);
+}
+
 .launch-badge {
   display: inline-flex;
   align-items: center;
@@ -220,7 +255,7 @@ textarea {
   left: 0;
   z-index: 100;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   border-top: 1px solid var(--ink);
   background: var(--paper);
   padding-bottom: env(safe-area-inset-bottom, 0px);
@@ -235,11 +270,18 @@ textarea {
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.04em;
-  text-transform: uppercase;
+  text-transform: none;
   text-decoration: none;
   color: var(--ink);
   border-top: 2px solid transparent;
   transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease;
+}
+
+#nav a + a::before {
+  content: "·";
+  margin-right: 12px;
+  color: var(--rule);
+  pointer-events: none;
 }
 
 #nav a:hover {
@@ -319,6 +361,9 @@ textarea {
   text-transform: uppercase;
   opacity: 0.78;
 }
+
+#profile .profile-board-sample { overflow: hidden; }
+#profile .profile-board-sample svg { display: block; width: 100%; height: auto; max-height: 124px; }
 
 /* Upgrade Dialog */
 dialog#upgrade {
@@ -449,6 +494,39 @@ dialog#upgrade::backdrop {
     padding-top: 32px;
     padding-bottom: 64px;
   }
+}
+
+@media (max-width: 760px) {
+  .site-header-inner {
+    flex-wrap: wrap;
+    gap: 0 10px;
+    min-height: 56px;
+  }
+
+  .brand-mark {
+    font-size: 16px;
+    max-width: 44%;
+  }
+
+  .header-actions {
+    margin-left: auto;
+    gap: 8px;
+  }
+
+  .launch-badge {
+    display: none;
+  }
+}
+
+@media (max-width: 390px) {
+  .wrap { padding-inline: 14px; }
+  #nav a { font-size: 10px; letter-spacing: .02em; }
+}
+
+html[data-side="ar"] #nav,
+html[data-side="ar"] .site-header-inner,
+html[data-side="ar"] .header-actions {
+  direction: rtl;
 }
 
 @media (prefers-reduced-motion: reduce) {

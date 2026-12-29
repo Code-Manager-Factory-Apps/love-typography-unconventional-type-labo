@@ -17,6 +17,8 @@ export type Lesson = {
   };
 };
 
+export type LessonSide = 'en' | 'ar';
+
 export const lessons: Lesson[] = [
   {
     id: 'anatomy',
@@ -554,3 +556,25 @@ export const lessons: Lesson[] = [
     },
   },
 ];
+
+/** Short Arabic summaries for the legacy lesson set, keyed by its stable IDs. */
+export const arabicSummaries: Record<string, string> = {
+  anatomy: 'تعرّف إلى خط الأساس وارتفاع الحروف وأجزائها، وكيف تختلف هذه السمات بين الخطوط.',
+  families: 'قارن بين عائلات الخطوط واستخدم الخط أحادي المسافة عندما تحتاج إلى محاذاة الأعمدة.',
+  emphasis: 'استخدم الوزن والمائل لأدوار تحريرية مختلفة، وانتبه إلى الأشكال الاصطناعية التي يصنعها المتصفح.',
+  spacing: 'ميّز بين ضبط المسافة بين حرفين والتتبّع بين الحروف وارتفاع السطر.',
+  hierarchy: 'ابنِ تسلسلاً بصرياً واضحاً بتغيير الحجم والوزن والتباين بين العنوان والنص.',
+  alignment: 'استخدم المحاذاة والهوامش لتكوين إيقاع بصري متماسك وسهل القراءة.',
+  grids: 'وازن عرض السطر والأعمدة والمسافات كي تبقى الصفحة مترابطة ومريحة للقراءة.',
+  optical: 'راعِ الإدراك البصري عند ضبط الأحجام والتباعد، واختر أزواج خطوط متوازنة.',
+  micro: 'صقّل علامات الترقيم والأرقام والربط الطباعي لتحسين التفاصيل الصغيرة.',
+};
+
+/** Return the full, unchanged lesson records with a side-specific summary. */
+export function getLessonsForSide(side: LessonSide): Lesson[] {
+  if (side === 'en') return lessons;
+  return lessons.map((lesson) => ({
+    ...lesson,
+    body: arabicSummaries[lesson.id] ?? lesson.body,
+  }));
+}

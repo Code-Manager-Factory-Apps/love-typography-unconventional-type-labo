@@ -38,7 +38,7 @@ export default function DirectionDial({ direction = 'straight', dialAngle = 0, s
   };
   const begin = (event) => {
     dragRef.current = true;
-    event.currentTarget.setPointerCapture?.(event.pointerId);
+    try { event.currentTarget.setPointerCapture?.(event.pointerId); } catch { /* ignore synthetic capture */ }
     announce(angleFromPointer(event, svgRef.current));
   };
   const move = (event) => {

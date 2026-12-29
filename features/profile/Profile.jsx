@@ -1,12 +1,8 @@
 import React, { useRef, useState } from 'react';
 import { LEVELS, isComplete, exportJSON, importJSON, removeBoard, reset, streak, useProgress } from '../../shared/storage.ts';
 import { lessons } from '../learn/lessons.ts';
-import { renderMiniSvg } from '../studio/engines.ts';
+import MiniSvg from '../studio/MiniSvg.jsx';
 import './profile.css';
-
-function BoardSample({ design }) {
-  return <span className="profile-board-sample" aria-hidden="true" dangerouslySetInnerHTML={{ __html: renderMiniSvg(design, { width: 640, height: 320 }) }} />;
-}
 
 export default function Profile() {
   const progress = useProgress();
@@ -84,7 +80,9 @@ export default function Profile() {
           <article className="profile-board-card" key={id}>
             <a className="profile-board-open" href={`#practise/${encodeURIComponent(id)}`} aria-label={`Open saved specimen ${index + 1} in Practise`}>
               <span className="profile-board-index">Specimen / {String(index + 1).padStart(2, '0')}</span>
-              <BoardSample design={design} />
+              <span className="profile-board-sample" aria-hidden="true">
+                <MiniSvg design={design} width={640} height={320} />
+              </span>
               <span className="profile-board-meta">{design.font} · {design.size}px</span>
             </a>
             <div className="profile-board-actions"><a href={`#practise/${encodeURIComponent(id)}`}>Open in Practise <span aria-hidden="true">↗</span></a><button type="button" onClick={() => handleDelete(id, design.text)}>Delete</button></div>

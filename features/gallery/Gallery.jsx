@@ -460,7 +460,7 @@ export default function Gallery() {
                   {item.composition.engine && <button type="button" className="gallery-remix-btn" onClick={() => {
                     const design = { text: item.composition.headline.replace(/\n/g, ' '), font: item.fontId, weight: item.weight, size: 72, tracking: 0, leading: 1.15, align: 'center', casing: 'none', guides: true, side: item.composition.side || side, engine: item.composition.engine, direction: item.composition.direction || 'angled', angle: item.composition.angle || 0, offsetX: 0, offsetY: 0, radialMode: item.composition.radialMode || 'ring', presetId: item.id, edition: item.number };
                     try { sessionStorage.setItem('typolab.remix', JSON.stringify(design)); } catch { /* Studio remains available if storage is blocked. */ }
-                    window.location.hash = '#studio';
+                    window.location.hash = '#practise';
                   }}>{side === 'ar' ? 'أعد التشكيل في التمرين ↗' : 'Remix in Practise ↗'}</button>}
                 </div>
 

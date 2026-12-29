@@ -212,7 +212,7 @@ function DirectionSpecimenSvg({ drill, value, side, showTarget, onChange }) {
   }
 
   function handlePointerDown(e) {
-    e.currentTarget.setPointerCapture?.(e.pointerId);
+    try { e.currentTarget.setPointerCapture?.(e.pointerId); } catch { /* ignore synthetic capture */ }
     updateFromPointer(e.clientX, e.clientY);
   }
 
@@ -565,7 +565,7 @@ function TactileGauge({ drill, value, side, showTarget, onChange }) {
           aria-valuenow={value}
           onKeyDown={handleKeyDown}
           onPointerDown={(e) => {
-            e.currentTarget.setPointerCapture?.(e.pointerId);
+            try { e.currentTarget.setPointerCapture?.(e.pointerId); } catch { /* ignore synthetic capture */ }
             updateDial(e.clientX, e.clientY);
           }}
           onPointerMove={(e) => {
@@ -629,7 +629,7 @@ function TactileGauge({ drill, value, side, showTarget, onChange }) {
         aria-valuenow={value}
         onKeyDown={handleKeyDown}
         onPointerDown={(e) => {
-          e.currentTarget.setPointerCapture?.(e.pointerId);
+          try { e.currentTarget.setPointerCapture?.(e.pointerId); } catch { /* ignore synthetic capture */ }
           updateLinear(e.clientX);
         }}
         onPointerMove={(e) => {

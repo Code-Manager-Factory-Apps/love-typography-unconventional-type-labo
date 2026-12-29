@@ -1,20 +1,11 @@
 import React, { useMemo } from 'react';
 import { UI_COPY } from '../../shared/lang.ts';
-import { renderMiniSvg } from './engines.ts';
+import MiniSvg from './MiniSvg.jsx';
 import { getPresetsForSide } from './presets.ts';
 
 export default function PresetStrip({ side = 'en', activePresetId, onSelect }) {
   const presets = useMemo(() => getPresetsForSide(side), [side]);
   const copy = UI_COPY[side === 'ar' ? 'ar' : 'en'];
-
-  const cards = useMemo(
-    () => presets.map((preset) => ({
-      preset,
-      svg: renderMiniSvg(preset.design, { width: 160, height: 100 }),
-      engineLabel: copy.engines[preset.design.engine ?? 'direction'],
-    })),
-    [presets, copy],
-  );
 
   return (
     <div
@@ -24,7 +15,7 @@ export default function PresetStrip({ side = 'en', activePresetId, onSelect }) {
       dir={side === 'ar' ? 'rtl' : 'ltr'}
     >
       <div className="preset-strip-track">
-        {cards.map(({ preset, svg, engineLabel }) => {
+        {presets.map((preset) => {
           const isActive = preset.id === activePresetId;
           return (
             <button
@@ -34,14 +25,12 @@ export default function PresetStrip({ side = 'en', activePresetId, onSelect }) {
               aria-pressed={isActive}
               onClick={() => onSelect(preset)}
             >
-              <span
-                className="preset-card-preview"
-                aria-hidden="true"
-                dangerouslySetInnerHTML={{ __html: svg }}
-              />
+              <span className="preset-card-preview" aria-hidden="true">
+                <MiniSvg design={preset.design} />
+              </span>
               <span className="preset-card-meta">
                 <span className="preset-card-name">{preset.name}</span>
-                <span className="preset-card-engine">{engineLabel}</span>
+                <span className="preset-card-engine">{copy.engines[preset.design.engine ?? 'direction']}</span>
               </span>
             </button>
           );

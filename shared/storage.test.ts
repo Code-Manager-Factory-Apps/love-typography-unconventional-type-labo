@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  defaultState, finish, importJSON, removeBoard, reset, saveBoard, setLevel,
-  storage, streak, useProgress,
+  defaultState, finish, importJSON, MAX_STORAGE_BYTES, removeBoard, reset, saveBoard,
+  serializeProgressJSON, setLevel, storage, streak, useProgress,
 } from './storage';
 import { checkEntitlement, FEATURES } from './entitlements';
 
@@ -80,5 +80,28 @@ describe('local progress', () => {
     expect(Object.keys(FEATURES)).toEqual(['studio.export', 'studio.uploadFont', 'learn.expert', 'gallery.all']);
     expect(Object.keys(FEATURES).every((key) => checkEntitlement(key as keyof typeof FEATURES))).toBe(true);
     await expect(storage.account()).resolves.toBeNull();
+  });
+
+  it('caps saved boards at the 1 MB backup limit so exported backups always re-import', async () => {
+    const bigDesign = { ...design, text: 'a'.repeat(10_000) };
+    let savedCount = 0;
+    let hitCap = false;
+    for (let i = 0; i < 120; i += 1) {
+      try {
+        saveBoard(bigDesign);
+        savedCount += 1;
+      } catch (err) {
+        expect(err).toBeInstanceOf(RangeError);
+        hitCap = true;
+        break;
+      }
+    }
+    expect(hitCap).toBe(true);
+    expect(savedCount).toBeGreaterThan(80);
+    const exported = serializeProgressJSON();
+    expect(new TextEncoder().encode(exported).byteLength).toBeLessThanOrEqual(MAX_STORAGE_BYTES);
+    reset();
+    await importJSON(jsonFile(exported));
+    expect(storage.read().boards).toHaveLength(savedCount);
   });
 });

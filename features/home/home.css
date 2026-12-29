@@ -49,9 +49,9 @@
 #home .home-progress-foot { display: flex; justify-content: space-between; border-top: 1px solid var(--rule); padding-top: 11px; font-size: 11px; }
 @media (max-width: 700px) {
   #home .home-hero { grid-template-columns: 1fr 1fr; gap: 14px; min-height: auto; padding: 2px 0 26px; }
-  #home .home-headline { grid-column: 1 / -1; min-height: 300px; }
-  #home .home-headline .kicker { margin-bottom: 25px; }
-  #home h1 { font-size: clamp(64px, 17vw, 88px); }
+  #home .home-headline { grid-column: 1 / -1; min-height: 260px; min-width: 0; }
+  #home .home-headline .kicker { margin-bottom: 22px; }
+  #home h1 { font-size: clamp(42px, 13vw, 76px); max-width: 100%; overflow-wrap: break-word; }
   #home .home-deck { margin-top: 21px; }
   #home .home-specimen { grid-column: 1 / -1; min-height: 205px; padding: 13px; }
   #home .home-aa { font-size: 150px; }

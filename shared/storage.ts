@@ -23,6 +23,12 @@ const MIRROR_AXIS_SET = new Set<string>(['vertical', 'horizontal']);
 const KNOCKOUT_STYLE_SET = new Set<string>(['ink', 'accent']);
 const SIDE_SET = new Set<string>(['en', 'ar']);
 
+export type ItemTransform = {
+  dx?: number;
+  dy?: number;
+  angle?: number;
+};
+
 export type Design = {
   text: string;
   font: string;
@@ -60,9 +66,11 @@ export type Design = {
   knockoutPadding?: number;
   presetId?: string;
   edition?: string;
+  itemTransforms?: Record<string, ItemTransform>;
 };
 
-export type NormalizedDesign = Required<Omit<Design, 'presetId' | 'edition'>> & Pick<Design, 'presetId' | 'edition'>;
+export type NormalizedDesign = Required<Omit<Design, 'presetId' | 'edition' | 'itemTransforms'>>
+  & Pick<Design, 'presetId' | 'edition' | 'itemTransforms'>;
 
 export type State = {
   version: 1;
@@ -83,7 +91,8 @@ export type StorageAdapter = {
 };
 
 const KEY = 'typolab.v1';
-const MAX_IMPORT_BYTES = 1_048_576;
+export const MAX_STORAGE_BYTES = 1_048_576;
+const MAX_IMPORT_BYTES = MAX_STORAGE_BYTES;
 const LESSON_IDS = new Set([
   'anatomy', 'families', 'emphasis', 'spacing', 'hierarchy', 'alignment',
   'grids', 'optical', 'micro',
@@ -209,6 +218,47 @@ function validateDesign(value: unknown): Design {
   validateOptionalString(value, result, 'presetId');
   validateOptionalString(value, result, 'edition');
 
+  if (value.itemTransforms !== undefined) {
+    if (!isRecord(value.itemTransforms)) {
+      throw new TypeError('Invalid itemTransforms setting.');
+    }
+    const entries = Object.entries(value.itemTransforms);
+    if (entries.length > 200) {
+      throw new TypeError('Too many item transform overrides.');
+    }
+    const cleaned: Record<string, ItemTransform> = {};
+    for (const [key, raw] of entries) {
+      if (!key || key.length > 40 || !isRecord(raw)) {
+        throw new TypeError('Invalid item transform entry.');
+      }
+      const next: ItemTransform = {};
+      if (raw.dx !== undefined) {
+        if (typeof raw.dx !== 'number' || !Number.isFinite(raw.dx) || raw.dx < -400 || raw.dx > 400) {
+          throw new TypeError('Invalid item dx offset.');
+        }
+        next.dx = raw.dx;
+      }
+      if (raw.dy !== undefined) {
+        if (typeof raw.dy !== 'number' || !Number.isFinite(raw.dy) || raw.dy < -300 || raw.dy > 300) {
+          throw new TypeError('Invalid item dy offset.');
+        }
+        next.dy = raw.dy;
+      }
+      if (raw.angle !== undefined) {
+        if (typeof raw.angle !== 'number' || !Number.isFinite(raw.angle) || raw.angle < -180 || raw.angle > 180) {
+          throw new TypeError('Invalid item angle.');
+        }
+        next.angle = raw.angle;
+      }
+      if (next.dx !== undefined || next.dy !== undefined || next.angle !== undefined) {
+        cleaned[key] = next;
+      }
+    }
+    if (Object.keys(cleaned).length > 0) {
+      result.itemTransforms = cleaned;
+    }
+  }
+
   return result;
 }
 
@@ -256,6 +306,7 @@ export function normalizeDesign(d: Design): NormalizedDesign {
     knockoutPadding: num('knockoutPadding', 18),
     ...(d.presetId !== undefined ? { presetId: d.presetId } : {}),
     ...(d.edition !== undefined ? { edition: d.edition } : {}),
+    ...(d.itemTransforms !== undefined ? { itemTransforms: d.itemTransforms } : {}),
   };
 }
 
@@ -293,6 +344,10 @@ function browserStorage(): Storage | null {
   catch { return null; }
 }
 
+function utf8ByteLength(text: string): number {
+  return new TextEncoder().encode(text).byteLength;
+}
+
 export const storage: StorageAdapter = {
   read(): State {
     const target = browserStorage();
@@ -307,7 +362,12 @@ export const storage: StorageAdapter = {
   write(state): void {
     const target = browserStorage();
     if (!target) throw new Error('Local storage is unavailable; progress was not saved.');
-    try { target.setItem(KEY, JSON.stringify(validateState(state))); }
+    const checked = validateState(state);
+    const serialized = JSON.stringify(checked);
+    if (utf8ByteLength(serialized) > MAX_STORAGE_BYTES) {
+      throw new RangeError('Saved progress exceeds the 1 MB backup limit. Delete older boards before saving more.');
+    }
+    try { target.setItem(KEY, serialized); }
     catch (error) {
       throw new Error(`Could not save progress: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -317,7 +377,14 @@ export const storage: StorageAdapter = {
 
 function freezeState(value: State): State {
   for (const result of Object.values(value.results)) Object.freeze(result);
-  for (const board of value.boards) { Object.freeze(board.design); Object.freeze(board); }
+  for (const board of value.boards) {
+    if (board.design.itemTransforms) {
+      for (const item of Object.values(board.design.itemTransforms)) Object.freeze(item);
+      Object.freeze(board.design.itemTransforms);
+    }
+    Object.freeze(board.design);
+    Object.freeze(board);
+  }
   Object.freeze(value.results);
   Object.freeze(value.days);
   Object.freeze(value.boards);
@@ -396,8 +463,17 @@ export function streak(state: State): number {
   return count;
 }
 
+export function serializeProgressJSON(state: State = snapshot): string {
+  const pretty = JSON.stringify(state, null, 2);
+  if (utf8ByteLength(pretty) <= MAX_STORAGE_BYTES) return pretty;
+  const compact = JSON.stringify(state);
+  if (utf8ByteLength(compact) <= MAX_STORAGE_BYTES) return compact;
+  throw new RangeError('Progress backup exceeds the 1 MB limit. Delete older boards before exporting.');
+}
+
 export function exportJSON(): void {
-  const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
+  const payload = serializeProgressJSON(snapshot);
+  const blob = new Blob([payload], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
@@ -414,7 +490,7 @@ export function exportJSON(): void {
 export async function importJSON(file: File): Promise<void> {
   if (!file || file.size > MAX_IMPORT_BYTES) throw new RangeError('Progress file is too large (maximum 1 MB).');
   const text = await file.text();
-  if (new TextEncoder().encode(text).byteLength > MAX_IMPORT_BYTES) throw new RangeError('Progress file is too large (maximum 1 MB).');
+  if (utf8ByteLength(text) > MAX_IMPORT_BYTES) throw new RangeError('Progress file is too large (maximum 1 MB).');
   let parsed: unknown;
   try { parsed = JSON.parse(text); }
   catch { throw new TypeError('Progress file is not valid JSON.'); }

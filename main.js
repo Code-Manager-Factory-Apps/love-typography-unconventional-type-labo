@@ -14,10 +14,10 @@ const h = React.createElement;
 
 const ROUTES = {
   home: { label: 'Home', title: 'Love Typography — Typography, learned by doing' },
-  learn: { label: 'Learn', title: 'Learn — TypoLab' },
+  learn: { label: 'Learn', title: 'Learn — Love Typography' },
   research: { label: 'Research', title: 'Research — Love Typography' },
   practise: { label: 'Practise', title: 'Practise — Love Typography' },
-  profile: { label: 'Profile', title: 'Profile — TypoLab' },
+  profile: { label: 'Profile', title: 'Profile — Love Typography' },
 };
 
 const NAV_ITEMS = [
@@ -26,14 +26,21 @@ const NAV_ITEMS = [
   { key: 'research', href: '#research', copy: 'research' },
 ];
 
-function parseHash(rawHash) {
+export function parseHash(rawHash) {
   const cleaned = (rawHash || '').replace(/^#\/?/, '').trim();
   if (!cleaned) {
     return { route: 'practise', param: undefined };
   }
   const slashIndex = cleaned.indexOf('/');
   const head = (slashIndex === -1 ? cleaned : cleaned.slice(0, slashIndex)).toLowerCase();
-  const tail = slashIndex === -1 ? undefined : decodeURIComponent(cleaned.slice(slashIndex + 1));
+  let tail;
+  if (slashIndex !== -1) {
+    try {
+      tail = decodeURIComponent(cleaned.slice(slashIndex + 1));
+    } catch {
+      return { route: 'practise', param: undefined };
+    }
+  }
 
   if (head === 'studio') return { route: 'practise', param: tail || undefined };
   if (head === 'gallery') return { route: 'research', param: tail || undefined };

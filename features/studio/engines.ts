@@ -19,9 +19,12 @@ export const RULE_COLOR = '#c9c8c0';
 export type MeasureFn = (text: string, fontSize: number) => number;
 
 export type PositionedRun = {
+  id?: string;
   text: string;
   x: number;
   y: number;
+  width?: number;
+  height?: number;
   angle: number;
   scaleX: number;
   scaleY: number;
@@ -31,6 +34,16 @@ export type PositionedRun = {
   textAlign: 'left' | 'center' | 'right';
   rtl: boolean;
   opacity?: number;
+};
+
+export type RunFrame = {
+  cx: number;
+  cy: number;
+  halfW: number;
+  halfH: number;
+  angle: number;
+  hx: number;
+  hy: number;
 };
 
 export type LayoutBlock = {
@@ -103,6 +116,15 @@ export function mulberry32(seed: number): () => number {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+}
+
+export function hashSeedWithText(seed: number, text: string): number {
+  let h = (2166136261 ^ (Math.round(seed) >>> 0)) >>> 0;
+  for (let i = 0; i < text.length; i += 1) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h >>> 0;
 }
 
 export function getResolvedWeight(fontId: string, requestedWeight: number): number {
@@ -339,12 +361,13 @@ function layoutDirectionEngine(
       textAlign: 'left',
       rtl,
     });
+    const flipped = !nd.mirrorReverse;
     runs.push({
       text: secondary,
-      x: cx + gap / 2,
+      x: flipped ? cx + gap / 2 + w2 : cx + gap / 2,
       y: cy + nd.size * 0.3 + (lines.length > 1 ? lineH * 0.15 : 0),
       angle: degToRad(-nd.angle),
-      scaleX: nd.mirrorReverse ? 1 : -1,
+      scaleX: flipped ? -1 : 1,
       scaleY: 1,
       fontSize: nd.size,
       tracking: effectiveTracking,
@@ -392,22 +415,83 @@ function layoutDirectionEngine(
     }
 
     const localY = startY + idx * lineHeight - cy;
-    const rx = cx + localX * Math.cos(angleRad) - localY * Math.sin(angleRad);
-    const ry = cy + localX * Math.sin(angleRad) + localY * Math.cos(angleRad);
+    const tokens = lineText.split(/(\s+)/).filter(Boolean);
+    const wordTokens = tokens.filter((t) => !/^\s+$/.test(t));
 
-    runs.push({
-      text: lineText,
-      x: rx,
-      y: ry,
-      angle: angleRad,
-      scaleX: 1,
-      scaleY: 1,
-      fontSize: nd.size,
-      tracking: effectiveTracking,
-      fill: INK_COLOR,
-      textAlign: 'left',
-      rtl,
-    });
+    if (wordTokens.length > 1 && !rtl) {
+      let charOffset = 0;
+      for (const token of tokens) {
+        if (!/^\s+$/.test(token)) {
+          const prefixW = charOffset > 0
+            ? measure(lineText.slice(0, charOffset), nd.size) + charOffset * effectiveTracking
+            : 0;
+          const wordLocalX = localX + prefixW;
+          const rx = cx + wordLocalX * Math.cos(angleRad) - localY * Math.sin(angleRad);
+          const ry = cy + wordLocalX * Math.sin(angleRad) + localY * Math.cos(angleRad);
+          runs.push({
+            text: token,
+            x: rx,
+            y: ry,
+            width: measureTracked(token, nd.size, effectiveTracking, false, measure),
+            height: nd.size,
+            angle: angleRad,
+            scaleX: 1,
+            scaleY: 1,
+            fontSize: nd.size,
+            tracking: effectiveTracking,
+            fill: INK_COLOR,
+            textAlign: 'left',
+            rtl: false,
+          });
+        }
+        charOffset += token.length;
+      }
+    } else if (wordTokens.length > 1 && rtl && !/[A-Za-z0-9]/.test(lineText)) {
+      let cursorRight = localX + w;
+      for (const token of tokens) {
+        const tw = measure(token, nd.size);
+        if (!/^\s+$/.test(token)) {
+          const wordCenterX = cursorRight - tw / 2;
+          const rx = cx + wordCenterX * Math.cos(angleRad) - localY * Math.sin(angleRad);
+          const ry = cy + wordCenterX * Math.sin(angleRad) + localY * Math.cos(angleRad);
+          runs.push({
+            text: token,
+            x: rx,
+            y: ry,
+            width: tw,
+            height: nd.size,
+            angle: angleRad,
+            scaleX: 1,
+            scaleY: 1,
+            fontSize: nd.size,
+            tracking: 0,
+            fill: INK_COLOR,
+            textAlign: 'center',
+            rtl: true,
+          });
+        }
+        cursorRight -= tw;
+      }
+    } else {
+      const rx = cx + localX * Math.cos(angleRad) - localY * Math.sin(angleRad);
+      const ry = cy + localX * Math.sin(angleRad) + localY * Math.cos(angleRad);
+
+      runs.push({
+        text: lineText,
+        x: rx,
+        y: ry,
+        width: w,
+        height: nd.size,
+        angle: angleRad,
+        scaleX: 1,
+        scaleY: 1,
+        fontSize: nd.size,
+        tracking: effectiveTracking,
+        fill: INK_COLOR,
+        textAlign: 'left',
+        rtl,
+      });
+    }
 
     const gx1 = cx + (-CONTENT_WIDTH / 2) * Math.cos(angleRad) - localY * Math.sin(angleRad);
     const gy1 = cy + (-CONTENT_WIDTH / 2) * Math.sin(angleRad) + localY * Math.cos(angleRad);
@@ -911,12 +995,13 @@ function layoutMirrorEngine(
     textAlign: 'left',
     rtl,
   });
+  const flipped = !nd.mirrorReverse;
   runs.push({
     text: line2,
-    x: axisX + gap,
+    x: flipped ? axisX + gap + w2 : axisX + gap,
     y: cy + nd.size * 0.3,
     angle: 0,
-    scaleX: nd.mirrorReverse ? 1 : -1,
+    scaleX: flipped ? -1 : 1,
     scaleY: 1,
     fontSize: nd.size,
     tracking: effectiveTracking,
@@ -942,7 +1027,7 @@ function layoutChaosEngine(
   rtl: boolean,
   measure: MeasureFn,
 ): Pick<EngineLayout, 'runs' | 'blocks' | 'guides' | 'overflow'> & { seed: number; angleDeg: number; lineCount: number } {
-  const rng = mulberry32(Math.round(nd.chaosSeed));
+  const rng = mulberry32(hashSeedWithText(nd.chaosSeed, text));
   const intensity = nd.chaosIntensity;
   const lines = text.split(/\r?\n/).filter((l) => l.length > 0);
   const effectiveLines = lines.length > 0 ? lines : [text];
@@ -1157,6 +1242,41 @@ export function computeEngineLayout(d: Design, measureFn?: MeasureFn): EngineLay
     }
   }
 
+  const transforms = nd.itemTransforms;
+  for (let i = 0; i < runs.length; i += 1) {
+    const run = runs[i];
+    run.id = run.id ?? `run-${i}`;
+    if (run.width === undefined) {
+      run.width = measureTracked(run.text, run.fontSize, run.tracking, run.rtl, measure);
+    }
+    if (run.height === undefined) {
+      run.height = run.fontSize;
+    }
+    const itemT = transforms?.[run.id];
+    if (itemT) {
+      const dx = itemT.dx ?? 0;
+      const dy = itemT.dy ?? 0;
+      const dRad = degToRad(itemT.angle ?? 0);
+      const localCenterX =
+        run.textAlign === 'center'
+          ? 0
+          : run.textAlign === 'right'
+            ? -(run.width * run.scaleX) / 2
+            : (run.width * run.scaleX) / 2;
+      const localCenterY = -(run.height * run.scaleY) * 0.35;
+      const cos0 = Math.cos(run.angle);
+      const sin0 = Math.sin(run.angle);
+      const vcx = run.x + localCenterX * cos0 - localCenterY * sin0 + dx;
+      const vcy = run.y + localCenterX * sin0 + localCenterY * cos0 + dy;
+      const nextAngle = run.angle + dRad;
+      const cos1 = Math.cos(nextAngle);
+      const sin1 = Math.sin(nextAngle);
+      run.x = vcx - (localCenterX * cos1 - localCenterY * sin1);
+      run.y = vcy - (localCenterX * sin1 + localCenterY * cos1);
+      run.angle = nextAngle;
+    }
+  }
+
   return {
     runs,
     blocks,
@@ -1177,55 +1297,51 @@ export function computeEngineLayout(d: Design, measureFn?: MeasureFn): EngineLay
   };
 }
 
-function escapeXml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
+export function getRunFrame(run: PositionedRun): RunFrame {
+  const width = Math.max(12, run.width ?? estimateTextWidth(run.text, run.fontSize));
+  const height = Math.max(12, run.height ?? run.fontSize);
+  const absSX = Math.abs(run.scaleX || 1);
+  const absSY = Math.abs(run.scaleY || 1);
+  const localCenterX =
+    run.textAlign === 'center'
+      ? 0
+      : run.textAlign === 'right'
+        ? -(width * run.scaleX) / 2
+        : (width * run.scaleX) / 2;
+  const localCenterY = -(height * run.scaleY) * 0.35;
+  const cos = Math.cos(run.angle);
+  const sin = Math.sin(run.angle);
+  const cx = run.x + localCenterX * cos - localCenterY * sin;
+  const cy = run.y + localCenterX * sin + localCenterY * cos;
+  const halfW = (width * absSX) / 2;
+  const halfH = (height * absSY) * 0.55;
+  const leverDist = halfW + 28;
+  return {
+    cx,
+    cy,
+    halfW,
+    halfH,
+    angle: run.angle,
+    hx: cx + cos * leverDist,
+    hy: cy + sin * leverDist,
+  };
 }
 
-export function renderMiniSvg(
-  d: Design,
-  opts?: { width?: number; height?: number; family?: string },
-): string {
-  const nd = normalizeDesign(d);
-  const layout = computeEngineLayout(nd);
-  const width = opts?.width ?? 160;
-  const height = opts?.height ?? 100;
-  const family = escapeXml(opts?.family ?? nd.font);
-  const weight = getResolvedWeight(nd.font, nd.weight);
-
-  const parts: string[] = [
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SHEET_WIDTH} ${SHEET_HEIGHT}" width="${width}" height="${height}" role="img" aria-label="${escapeXml(nd.text)}">`,
-    `<rect width="${SHEET_WIDTH}" height="${SHEET_HEIGHT}" fill="${PAPER_COLOR}"/>`,
-  ];
-
-  for (const b of layout.blocks) {
-    const deg = ((b.angle * 180) / Math.PI).toFixed(2);
-    const transform = b.angle !== 0 ? ` transform="rotate(${deg} ${b.cx.toFixed(1)} ${b.cy.toFixed(1)})"` : '';
-    const rx = b.rx ? ` rx="${b.rx}"` : '';
-    parts.push(
-      `<rect x="${b.x.toFixed(1)}" y="${b.y.toFixed(1)}" width="${b.width.toFixed(1)}" height="${b.height.toFixed(1)}" fill="${b.fill}"${rx}${transform}/>`,
-    );
+export function hitTestRun(layout: EngineLayout | null | undefined, x: number, y: number): PositionedRun | null {
+  if (!layout || !layout.runs.length) return null;
+  for (let i = layout.runs.length - 1; i >= 0; i -= 1) {
+    const run = layout.runs[i];
+    if (!run.text || !run.text.trim()) continue;
+    const frame = getRunFrame(run);
+    const dx = x - frame.cx;
+    const dy = y - frame.cy;
+    const cos = Math.cos(-frame.angle);
+    const sin = Math.sin(-frame.angle);
+    const lx = dx * cos - dy * sin;
+    const ly = dx * sin + dy * cos;
+    if (Math.abs(lx) <= frame.halfW + 10 && Math.abs(ly) <= frame.halfH + 10) {
+      return run;
+    }
   }
-
-  for (const r of layout.runs) {
-    if (!r.text) continue;
-    const deg = ((r.angle * 180) / Math.PI).toFixed(2);
-    const anchor = r.textAlign === 'center' ? 'middle' : r.textAlign === 'right' ? 'end' : 'start';
-    const hasScale = r.scaleX !== 1 || r.scaleY !== 1;
-    const scaleStr = hasScale ? ` scale(${r.scaleX.toFixed(3)} ${r.scaleY.toFixed(3)})` : '';
-    const rotStr = r.angle !== 0 ? ` rotate(${deg})` : '';
-    const transform = `translate(${r.x.toFixed(1)} ${r.y.toFixed(1)})${rotStr}${scaleStr}`;
-    const trackingAttr = r.tracking !== 0 && !r.rtl ? ` letter-spacing="${r.tracking.toFixed(2)}px"` : '';
-    const rtlAttr = r.rtl ? ` direction="rtl" unicode-bidi="plaintext"` : '';
-    parts.push(
-      `<text transform="${transform}" fill="${r.fill}" font-family="'${family}', sans-serif" font-size="${r.fontSize.toFixed(1)}" font-weight="${weight}" text-anchor="${anchor}"${trackingAttr}${rtlAttr} xml:space="preserve">${escapeXml(r.text)}</text>`,
-    );
-  }
-
-  parts.push('</svg>');
-  return parts.join('');
+  return null;
 }

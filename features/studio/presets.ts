@@ -76,7 +76,7 @@ export function getDefaultDesign(side: Side): Design {
 
 const DIRECTIONS: readonly DirectionMode[] = ['straight', 'angled', 'cascade', 'vertical', 'radial', 'mirror', 'free'];
 const directionAngle: Record<DirectionMode, number> = {
-  straight: 0, angled: -12, cascade: -8, vertical: 90, radial: 0, mirror: 0, free: 0,
+  straight: 0, angled: -12, cascade: -8, vertical: 90, radial: 0, mirror: 0, free: 12,
 };
 const engineFor: Partial<Record<DirectionMode, EngineId>> = {
   radial: 'radial', mirror: 'mirror',
@@ -98,6 +98,9 @@ export function applyDirectionStop(design: Design, direction: DirectionMode, dia
     direction: stop,
     dialAngle: angle,
     angle: Math.max(-180, Math.min(180, sweepAngle)),
-    engine: engineFor[stop] ?? (stop === 'cascade' ? 'direction' : design.engine ?? 'direction'),
+    // The dial selects a direction composition. Leaving a previously selected
+    // engine active (for example a radial preset) makes several dial stops
+    // visually inert because those engines ignore `direction`.
+    engine: engineFor[stop] ?? 'direction',
   };
 }

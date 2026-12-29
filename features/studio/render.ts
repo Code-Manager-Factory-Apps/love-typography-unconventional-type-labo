@@ -4,6 +4,7 @@ import {
   ACCENT_COLOR,
   computeEngineLayout,
   getResolvedWeight,
+  getRunFrame,
   INK_COLOR,
   PAPER_COLOR,
   RULE_COLOR,
@@ -196,11 +197,61 @@ function drawRun(
   if (run.tracking === 0 || run.rtl) {
     ctx.fillText(run.text, drawX, drawY);
   } else {
+    const chars = Array.from(run.text);
+    let totalW = 0;
+    const widths = chars.map((ch) => {
+      const w = ctx.measureText(ch).width;
+      totalW += w;
+      return w;
+    });
+    totalW += Math.max(0, chars.length - 1) * run.tracking;
     let cx = drawX;
-    for (const ch of Array.from(run.text)) {
-      ctx.fillText(ch, cx, drawY);
-      cx += ctx.measureText(ch).width + run.tracking;
+    if (run.textAlign === 'center') cx = drawX - totalW / 2;
+    else if (run.textAlign === 'right') cx = drawX - totalW;
+    ctx.textAlign = 'left';
+    for (let i = 0; i < chars.length; i += 1) {
+      ctx.fillText(chars[i], cx, drawY);
+      cx += widths[i] + run.tracking;
     }
+  }
+  ctx.restore();
+}
+
+function drawSelectedRunFrame(ctx: CanvasRenderingContext2D, run: PositionedRun): void {
+  if (
+    typeof ctx.beginPath !== 'function' ||
+    typeof ctx.moveTo !== 'function' ||
+    typeof ctx.lineTo !== 'function' ||
+    typeof ctx.stroke !== 'function' ||
+    typeof ctx.arc !== 'function'
+  ) {
+    return;
+  }
+  const frame = getRunFrame(run);
+  ctx.save();
+  if (typeof ctx.translate === 'function') ctx.translate(frame.cx, frame.cy);
+  if (frame.angle !== 0 && typeof ctx.rotate === 'function') ctx.rotate(frame.angle);
+  ctx.strokeStyle = ACCENT_COLOR;
+  ctx.lineWidth = 1.25;
+  if (typeof ctx.setLineDash === 'function') ctx.setLineDash([4, 3]);
+  if (typeof ctx.strokeRect === 'function') {
+    ctx.strokeRect(-frame.halfW - 6, -frame.halfH - 4, (frame.halfW + 6) * 2, (frame.halfH + 4) * 2);
+  }
+  ctx.restore();
+
+  ctx.save();
+  ctx.strokeStyle = ACCENT_COLOR;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(frame.cx + Math.cos(frame.angle) * (frame.halfW + 6), frame.cy + Math.sin(frame.angle) * (frame.halfW + 6));
+  ctx.lineTo(frame.hx, frame.hy);
+  ctx.stroke();
+
+  if (typeof ctx.fill === 'function') {
+    ctx.fillStyle = ACCENT_COLOR;
+    ctx.beginPath();
+    ctx.arc(frame.hx, frame.hy, 7, 0, Math.PI * 2);
+    ctx.fill();
   }
   ctx.restore();
 }
@@ -247,6 +298,7 @@ function renderToCanvas(
   scale: number,
   includeGuides: boolean,
   showHandle: boolean,
+  selectedRunId?: string | null,
 ): EngineLayout {
   const targetWidth = Math.round(SHEET_WIDTH * scale);
   const targetHeight = Math.round(SHEET_HEIGHT * scale);
@@ -299,7 +351,12 @@ function renderToCanvas(
   ctx.restore();
 
   if (showHandle) {
-    drawRotationHandle(ctx, layout);
+    const selectedRun = selectedRunId ? layout.runs.find((r) => r.id === selectedRunId) : undefined;
+    if (selectedRun) {
+      drawSelectedRunFrame(ctx, selectedRun);
+    } else {
+      drawRotationHandle(ctx, layout);
+    }
   }
 
   return layout;
@@ -406,7 +463,11 @@ export function buildSvgString(
   for (const run of layout.runs) {
     if (!run.text) continue;
     const deg = ((run.angle * 180) / Math.PI).toFixed(2);
-    const anchor = run.textAlign === 'center' ? 'middle' : run.textAlign === 'right' ? 'end' : 'start';
+    const anchor = run.textAlign === 'center'
+      ? 'middle'
+      : run.rtl
+        ? (run.textAlign === 'left' ? 'end' : 'start')
+        : (run.textAlign === 'right' ? 'end' : 'start');
     const hasScale = run.scaleX !== 1 || run.scaleY !== 1;
     const scaleStr = hasScale ? ` scale(${run.scaleX.toFixed(3)} ${run.scaleY.toFixed(3)})` : '';
     const rotStr = run.angle !== 0 ? ` rotate(${deg})` : '';
@@ -425,7 +486,7 @@ export function buildSvgString(
 export async function paint(
   canvas: HTMLCanvasElement,
   d: Design,
-  opts?: { showHandle?: boolean },
+  opts?: { showHandle?: boolean; selectedRunId?: string | null },
 ): Promise<EngineLayout> {
   validateDesignBounds(d);
   const token = (paintTokens.get(canvas) ?? 0) + 1;
@@ -449,16 +510,19 @@ export async function paint(
     dpr,
     d.guides,
     Boolean(opts?.showHandle),
+    opts?.selectedRunId ?? null,
   );
 }
 
 export async function download(d: Design, format: 'svg' | 'png'): Promise<void> {
   validateDesignBounds(d);
-  const loaded = await loadFont(d.font, d.weight);
+  const loaded = d.font.startsWith('local-')
+    ? await loadFont(d.font, d.weight)
+    : await loadFont(d.font, d.weight).catch(() => ({ family: 'Arial', dataUrl: '' }));
   const resolvedWeight = getResolvedWeight(d.font, d.weight);
 
   const offscreen = document.createElement('canvas');
-  const layout = renderToCanvas(offscreen, d, loaded.family, resolvedWeight, 2, false, false);
+  const layout = renderToCanvas(offscreen, d, loaded.family, resolvedWeight, 2, d.guides, false, null);
 
   if (format === 'png') {
     const blob = await new Promise<Blob>((resolve, reject) => {

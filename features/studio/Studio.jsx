@@ -5,7 +5,7 @@ import { isArabicText, UI_COPY, useSide } from '../../shared/lang.ts';
 import { ENGINE_IDS, saveBoard, useProgress } from '../../shared/storage.ts';
 import { useFontFamily } from '../../shared/useFontFamily.js';
 import DirectionDial from './DirectionDial.jsx';
-import { SHEET_HEIGHT, SHEET_WIDTH } from './engines.ts';
+import { getRunFrame, hitTestRun, SHEET_HEIGHT, SHEET_WIDTH } from './engines.ts';
 import { glyphsForSide, glyphName } from './glyphs.ts';
 import { applyDirectionStop, getDefaultDesign } from './presets.ts';
 import PresetStrip from './PresetStrip.jsx';
@@ -58,15 +58,20 @@ export default function Studio({ boardId }) {
   const [telemetry, setTelemetry] = useState(null);
   const [activeGlyph, setActiveGlyph] = useState(side === 'ar' ? 'ا' : 'A');
   const [dragging, setDragging] = useState(false);
+  const [selectedRunId, setSelectedRunId] = useState(null);
 
   const canvasRef = useRef(null);
   const textareaRef = useRef(null);
   const fileRef = useRef(null);
   const layoutRef = useRef(null);
   const prevSideRef = useRef(side);
+  const designRef = useRef(design);
+  const draftsRef = useRef({ en: null, ar: null });
   const pointersRef = useRef(new Map());
   const gestureRef = useRef(null);
   const rangeRef = useRef({ start: design.text.length, end: design.text.length });
+
+  designRef.current = design;
 
   const scriptFonts = useMemo(() => {
     const primary = fontsForScript(side);
@@ -86,16 +91,20 @@ export default function Studio({ boardId }) {
   useEffect(() => {
     if (!savedBoard) return;
     setDesign(savedBoard.design);
+    setSelectedRunId(null);
     rangeRef.current = { start: savedBoard.design.text.length, end: savedBoard.design.text.length };
     setNotice(missingLocal ? 'This board used a local font. Reselect that font to continue.' : 'Board reopened.');
   }, [boardId]);
 
   useEffect(() => {
     if (prevSideRef.current === side) return;
+    const previousSide = prevSideRef.current;
     prevSideRef.current = side;
     if (boardId && savedBoard) return;
-    const next = getDefaultDesign(side);
+    draftsRef.current[previousSide] = designRef.current;
+    const next = draftsRef.current[side] ?? getDefaultDesign(side);
     setDesign(next);
+    setSelectedRunId(null);
     rangeRef.current = { start: next.text.length, end: next.text.length };
     setActiveGlyph(side === 'ar' ? 'ا' : 'A');
     setNotice('');
@@ -105,12 +114,15 @@ export default function Studio({ boardId }) {
     const canvas = canvasRef.current;
     if (!canvas || missingLocal) return;
     let live = true;
-    paint(canvas, design, { showHandle: true })
+    paint(canvas, design, { showHandle: true, selectedRunId })
       .then((layout) => {
         if (!live) return;
         layoutRef.current = layout;
         setTelemetry(layout.telemetry);
         setOverflow(Boolean(layout.overflow));
+        if (selectedRunId && !layout.runs.some((r) => r.id === selectedRunId)) {
+          setSelectedRunId(null);
+        }
       })
       .catch((error) => {
         if (!live) return;
@@ -118,15 +130,16 @@ export default function Studio({ boardId }) {
         if (!(error instanceof RangeError)) setNotice(error?.message || 'Could not render this font.');
       });
     return () => { live = false; };
-  }, [design, missingLocal]);
+  }, [design, missingLocal, selectedRunId]);
 
   const update = useCallback((key, value) => {
     setDesign((previous) => ({ ...previous, [key]: value }));
   }, []);
 
   const selectEngine = (engineId) => {
+    setSelectedRunId(null);
     setDesign((previous) => {
-      const next = { ...previous, engine: engineId, presetId: undefined };
+      const next = { ...previous, engine: engineId, presetId: undefined, itemTransforms: undefined };
       if (engineId === 'radial') next.direction = 'radial';
       else if (engineId === 'mirror') next.direction = 'mirror';
       else if (engineId === 'chaos') next.direction = 'free';
@@ -135,6 +148,7 @@ export default function Studio({ boardId }) {
   };
 
   const applyPreset = (preset) => {
+    setSelectedRunId(null);
     setDesign({
       ...preset.design,
       edition: `${side.toUpperCase()} · ${preset.name}`,
@@ -147,13 +161,55 @@ export default function Studio({ boardId }) {
     const canvas = canvasRef.current;
     if (!canvas) return;
     event.preventDefault();
-    canvas.setPointerCapture?.(event.pointerId);
+    try {
+      canvas.setPointerCapture?.(event.pointerId);
+    } catch {
+      // Ignore synthetic pointer capture errors.
+    }
     const pt = sheetPoint(event, canvas);
     pointersRef.current.set(event.pointerId, pt);
     setDragging(true);
 
     if (pointersRef.current.size === 1) {
-      const handle = layoutRef.current?.handle ?? { cx: SHEET_WIDTH / 2, cy: SHEET_HEIGHT / 2, hx: SHEET_WIDTH / 2 + 80, hy: SHEET_HEIGHT / 2 };
+      const layout = layoutRef.current;
+      const selectedRun = selectedRunId && layout
+        ? layout.runs.find((r) => r.id === selectedRunId)
+        : null;
+      const hit = hitTestRun(layout, pt.x, pt.y);
+
+      if (selectedRun) {
+        const frame = getRunFrame(selectedRun);
+        const distToItemHandle = Math.hypot(pt.x - frame.hx, pt.y - frame.hy);
+        const existing = design.itemTransforms?.[selectedRun.id] ?? {};
+        if (event.shiftKey || distToItemHandle <= 32) {
+          const startPointerAngle = (Math.atan2(pt.y - frame.cy, pt.x - frame.cx) * 180) / Math.PI;
+          gestureRef.current = {
+            mode: 'rotate-item',
+            runId: selectedRun.id,
+            startPt: pt,
+            startItemAngle: existing.angle ?? 0,
+            startPointerAngle,
+            cx: frame.cx,
+            cy: frame.cy,
+            moved: false,
+          };
+          return;
+        }
+        if (hit && hit.id === selectedRun.id) {
+          gestureRef.current = {
+            mode: 'move-item',
+            runId: selectedRun.id,
+            startPt: pt,
+            startDx: existing.dx ?? 0,
+            startDy: existing.dy ?? 0,
+            clickedRunId: selectedRun.id,
+            moved: false,
+          };
+          return;
+        }
+      }
+
+      const handle = layout?.handle ?? { cx: SHEET_WIDTH / 2, cy: SHEET_HEIGHT / 2, hx: SHEET_WIDTH / 2 + 80, hy: SHEET_HEIGHT / 2 };
       const distToHandle = Math.hypot(pt.x - handle.hx, pt.y - handle.hy);
       const isRotate = event.shiftKey || distToHandle <= 32;
       const startPointerAngle = (Math.atan2(pt.y - handle.cy, pt.x - handle.cx) * 180) / Math.PI;
@@ -166,6 +222,8 @@ export default function Studio({ boardId }) {
         startPointerAngle,
         cx: handle.cx,
         cy: handle.cy,
+        clickedRunId: hit?.id ?? null,
+        moved: false,
       };
     } else if (pointersRef.current.size === 2) {
       const [p1, p2] = Array.from(pointersRef.current.values());
@@ -177,6 +235,7 @@ export default function Studio({ boardId }) {
         startTheta: theta,
         startSize: design.size,
         startAngle: design.angle ?? 0,
+        moved: true,
       };
     }
   };
@@ -189,7 +248,39 @@ export default function Studio({ boardId }) {
     const gesture = gestureRef.current;
     if (!gesture) return;
 
-    if (gesture.mode === 'move' && pointersRef.current.size === 1) {
+    if (gesture.startPt && Math.hypot(pt.x - gesture.startPt.x, pt.y - gesture.startPt.y) > 4) {
+      gesture.moved = true;
+    }
+
+    if (gesture.mode === 'move-item' && pointersRef.current.size === 1) {
+      const dx = Math.round(clamp(gesture.startDx + (pt.x - gesture.startPt.x), -400, 400));
+      const dy = Math.round(clamp(gesture.startDy + (pt.y - gesture.startPt.y), -300, 300));
+      setDesign((prev) => ({
+        ...prev,
+        itemTransforms: {
+          ...(prev.itemTransforms ?? {}),
+          [gesture.runId]: {
+            ...(prev.itemTransforms?.[gesture.runId] ?? {}),
+            dx,
+            dy,
+          },
+        },
+      }));
+    } else if (gesture.mode === 'rotate-item' && pointersRef.current.size === 1) {
+      const pointerAngle = (Math.atan2(pt.y - gesture.cy, pt.x - gesture.cx) * 180) / Math.PI;
+      const delta = normalizeDeltaDeg(pointerAngle - gesture.startPointerAngle);
+      const nextItemAngle = Math.round(clamp(gesture.startItemAngle + delta, -180, 180));
+      setDesign((prev) => ({
+        ...prev,
+        itemTransforms: {
+          ...(prev.itemTransforms ?? {}),
+          [gesture.runId]: {
+            ...(prev.itemTransforms?.[gesture.runId] ?? {}),
+            angle: nextItemAngle,
+          },
+        },
+      }));
+    } else if (gesture.mode === 'move' && pointersRef.current.size === 1) {
       const dx = pt.x - gesture.startPt.x;
       const dy = pt.y - gesture.startPt.y;
       setDesign((prev) => ({
@@ -222,8 +313,12 @@ export default function Studio({ boardId }) {
   };
 
   const onCanvasPointerEnd = (event) => {
+    const gesture = gestureRef.current;
     pointersRef.current.delete(event.pointerId);
     if (pointersRef.current.size === 0) {
+      if (gesture && !gesture.moved && (gesture.mode === 'move' || gesture.mode === 'move-item')) {
+        setSelectedRunId(gesture.clickedRunId ?? null);
+      }
       gestureRef.current = null;
       setDragging(false);
     } else if (pointersRef.current.size === 1) {
@@ -237,6 +332,7 @@ export default function Studio({ boardId }) {
         startPointerAngle: 0,
         cx: SHEET_WIDTH / 2,
         cy: SHEET_HEIGHT / 2,
+        moved: true,
       };
     }
   };
@@ -299,6 +395,20 @@ export default function Studio({ boardId }) {
   const textIsArabic = isArabicText(design.text) || side === 'ar';
   const editionLabel = design.edition || (side === 'ar' ? 'AR · 01' : 'EN · 01');
   const angleReadout = Math.round(telemetry?.angleDeg ?? design.angle ?? 0);
+  const selectedRun = selectedRunId ? layoutRef.current?.runs?.find((r) => r.id === selectedRunId) : null;
+
+  const resetSelectedItem = () => {
+    if (!selectedRunId) return;
+    setDesign((prev) => {
+      if (!prev.itemTransforms?.[selectedRunId]) return prev;
+      const nextTransforms = { ...prev.itemTransforms };
+      delete nextTransforms[selectedRunId];
+      return {
+        ...prev,
+        itemTransforms: Object.keys(nextTransforms).length > 0 ? nextTransforms : undefined,
+      };
+    });
+  };
 
   return (
     <section id="studio" aria-labelledby="studio-title">
@@ -327,7 +437,13 @@ export default function Studio({ boardId }) {
                 onPointerMove={onCanvasPointerMove}
                 onPointerUp={onCanvasPointerEnd}
                 onPointerCancel={onCanvasPointerEnd}
-                onDoubleClick={() => setDesign((prev) => ({ ...prev, offsetX: 0, offsetY: 0 }))}
+                onDoubleClick={() => {
+                  if (selectedRunId) {
+                    resetSelectedItem();
+                  } else {
+                    setDesign((prev) => ({ ...prev, offsetX: 0, offsetY: 0, itemTransforms: undefined }));
+                  }
+                }}
               />
               {missingLocal && (
                 <div className="studio-missing-font">
@@ -362,10 +478,24 @@ export default function Studio({ boardId }) {
                   {angleReadout}° · X {Math.round(design.offsetX ?? 0)} · Y {Math.round(design.offsetY ?? 0)}
                 </span>
                 <p className="studio-drag-hint">
-                  {side === 'ar'
-                    ? 'اسحب النص للتحريك، واسحب المقبض للتدوير'
-                    : 'Drag canvas to move · drag lever or pinch to tilt & scale'}
+                  {selectedRun
+                    ? (side === 'ar'
+                      ? `محدد: «${selectedRun.text}» — اسحب للتحريك أو أدر المقبض`
+                      : `Selected “${selectedRun.text}” · drag to move, lever to rotate`)
+                    : (side === 'ar'
+                      ? 'اسحب النص للتحريك، انقر كلمة لتحديدها، واسحب المقبض للتدوير'
+                      : 'Drag to move · tap a word to select it · lever or pinch to tilt & scale')}
                 </p>
+                {selectedRun && (
+                  <div className="studio-readout-row">
+                    <button type="button" className="studio-quiet-button" onClick={resetSelectedItem}>
+                      {side === 'ar' ? 'إعادة الكلمة' : 'Reset word'}
+                    </button>
+                    <button type="button" className="studio-quiet-button" onClick={() => setSelectedRunId(null)}>
+                      {side === 'ar' ? 'الكل' : 'All type'}
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
 

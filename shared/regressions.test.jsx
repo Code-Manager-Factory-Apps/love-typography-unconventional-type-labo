@@ -7,13 +7,16 @@ import Profile from '../features/profile/Profile.jsx';
 import Studio from '../features/studio/Studio.jsx';
 import DirectionDial from '../features/studio/DirectionDial.jsx';
 import { buildSvgString, paint } from '../features/studio/render.ts';
-import { computeEngineLayout, renderMiniSvg } from '../features/studio/engines.ts';
+import MiniSvg from '../features/studio/MiniSvg.jsx';
+import PresetStrip from '../features/studio/PresetStrip.jsx';
+import { computeEngineLayout } from '../features/studio/engines.ts';
 import { DIRECTION_DRILLS, scoreDirectionDrill } from '../features/learn/drills.ts';
 import { loadFont } from './fonts';
-import { segmentArabicRuns } from './lang.ts';
+import { segmentArabicRuns, setSide } from './lang.ts';
 import * as entitlements from './entitlements';
 import { chooseLevel } from './levels';
 import { ENGINE_IDS, exportJSON, isComplete, reset, saveBoard } from './storage';
+import { parseHash } from '../main.js';
 
 vi.mock('./fonts', async (original) => ({ ...await original(), loadFont: vi.fn() }));
 
@@ -78,7 +81,27 @@ it('renders engine-accurate saved previews and glyphs and caps insertion', async
   expect(find('.studio-feedback').textContent).toContain('10,000');
 });
 
-it('lays out all eight engines and includes their output in SVG export', () => {
+it('renders markup-like board content as literal SVG text', async () => {
+  const text = '"><title>Type & ink</title>';
+  saveBoard({ ...design, text });
+  await render(<Profile />);
+  const svg = find('.profile-board-sample svg');
+  expect(svg.getAttribute('aria-label')).toBe(text);
+  expect(svg.querySelector('title')).toBeNull();
+  expect(svg.textContent).toBe(computeEngineLayout({ ...design, text }).runs.map(run => run.text).join(''));
+});
+
+it.each(['en', 'ar'])('renders selectable %s preset previews', async (side) => {
+  const onSelect = vi.fn();
+  await render(<PresetStrip side={side} onSelect={onSelect} />);
+  const card = find('.preset-card');
+  const svg = card.querySelector('.preset-card-preview svg');
+  expect(svg.querySelector('text')).toBeTruthy();
+  act(() => card.click());
+  expect(onSelect.mock.calls[0][0].design.text).toBe(svg.getAttribute('aria-label'));
+});
+
+it('lays out all eight engines and includes their output in SVG export', async () => {
   expect(ENGINE_IDS).toHaveLength(8);
   for (const engine of ENGINE_IDS) {
     const specimen = { ...design, engine, direction: 'angled', waveAmplitude: 44, squeezeMeasure: 560,
@@ -89,7 +112,9 @@ it('lays out all eight engines and includes their output in SVG export', () => {
     const svg = buildSvgString(specimen, 'Test Sans', '', 700, layout);
     expect(svg).toContain('<svg');
     expect(svg).toMatch(/<text[^>]*>[^<]+<\/text>/);
-    expect(renderMiniSvg(specimen)).toContain('<svg');
+    await render(<MiniSvg design={specimen} />);
+    expect(document.querySelectorAll('svg text')).toHaveLength(layout.runs.filter(run => run.text).length);
+    expect(document.querySelectorAll('svg rect')).toHaveLength(layout.blocks.length + 1);
   }
 });
 
@@ -135,4 +160,67 @@ it('keeps the backup URL live during the attached download click', () => {
   expect(URL.revokeObjectURL).not.toHaveBeenCalled();
   vi.runAllTimers();
   expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:test');
+});
+
+it('seeds chaos from both the word and seed number', () => {
+  const a1 = computeEngineLayout({ ...design, engine: 'chaos', text: 'ALPHA', chaosSeed: 42, chaosIntensity: 0.7 });
+  const a2 = computeEngineLayout({ ...design, engine: 'chaos', text: 'ALPHA', chaosSeed: 42, chaosIntensity: 0.7 });
+  const b1 = computeEngineLayout({ ...design, engine: 'chaos', text: 'OMEGA', chaosSeed: 42, chaosIntensity: 0.7 });
+  expect(a1.runs.map((r) => [r.x, r.y, r.angle])).toEqual(a2.runs.map((r) => [r.x, r.y, r.angle]));
+  expect(a1.runs.map((r) => [r.x, r.y, r.angle])).not.toEqual(b1.runs.map((r) => [r.x, r.y, r.angle]));
+});
+
+it('preserves unsaved English and Arabic drafts across side switches', async () => {
+  await act(async () => setSide('en'));
+  await render(<Studio />);
+  const input = find('#studio-text');
+  const setNativeValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+  await act(async () => {
+    setNativeValue.call(input, 'Custom English Draft');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(find('#studio-text').value).toBe('Custom English Draft');
+
+  await act(async () => setSide('ar'));
+  const arInput = find('#studio-text');
+  expect(arInput.value).not.toBe('Custom English Draft');
+  await act(async () => {
+    setNativeValue.call(arInput, 'مسودة عربية مخصصة');
+    arInput.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(find('#studio-text').value).toBe('مسودة عربية مخصصة');
+
+  await act(async () => setSide('en'));
+  expect(find('#studio-text').value).toBe('Custom English Draft');
+
+  await act(async () => setSide('ar'));
+  expect(find('#studio-text').value).toBe('مسودة عربية مخصصة');
+  await act(async () => setSide('en'));
+});
+
+it('falls back safely on malformed URI hash parameters', () => {
+  expect(parseHash('#studio/%')).toEqual({ route: 'practise', param: undefined });
+  expect(parseHash('#learn/%E0%A4%A')).toEqual({ route: 'practise', param: undefined });
+  expect(parseHash('')).toEqual({ route: 'practise', param: undefined });
+});
+
+it('supports per-word itemTransforms and reflects them in SVG export', () => {
+  const base = { ...design, text: 'hello world', engine: 'direction', direction: 'straight' };
+  const plain = computeEngineLayout(base);
+  expect(plain.runs).toHaveLength(2);
+  const moved = computeEngineLayout({
+    ...base,
+    itemTransforms: { [plain.runs[1].id]: { dx: 55, dy: -20, angle: 25 } },
+  });
+  expect(moved.runs[0].x).toBeCloseTo(plain.runs[0].x, 4);
+  expect(moved.runs[1].x).not.toBeCloseTo(plain.runs[1].x, 1);
+  expect(moved.runs[1].angle).not.toBeCloseTo(plain.runs[1].angle, 2);
+  const svg = buildSvgString(
+    { ...base, itemTransforms: { [plain.runs[1].id]: { dx: 55, dy: -20, angle: 25 } } },
+    'Test Sans',
+    '',
+    700,
+    moved,
+  );
+  expect(svg).toContain('rotate(25.00)');
 });
